@@ -5,6 +5,9 @@
 */
 'use strict';
 (function () {
+  const SHOT_TYPES=window.REEL_ATELIER_SHOT_TYPES||{};
+  let sceneGuide=window.REEL_ATELIER_SCENE_GUIDE;
+  if(!sceneGuide||!SHOT_TYPES.unknown){console.error('Shot guide module is not ready');return;}
   const TAXONOMY = [
     ['coaching', 'A personal fitness trainer is coaching and correcting a client during a workout.'],
     ['exercise', 'A person is exercising or demonstrating a workout movement alone.'],
