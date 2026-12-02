@@ -1,4 +1,4 @@
-/* REEL ATELIER GALAXY — v2.3.0
+/* REEL ATELIER GALAXY — v3.0.0
    No backend, no paid API; originals remain in device storage.
    Source contract: index.html, style.css, app.js, sw.js, manifest.webmanifest.
 */
@@ -104,7 +104,7 @@ function wrapText(ctx,text,width,fontSize){
 function drawCover(ctx,img,w,h,fit='cover'){
  const iw=img.videoWidth||img.naturalWidth||0,ih=img.videoHeight||img.naturalHeight||0;if(!iw||!ih)return;
  const scale=fit==='contain'?Math.min(w/iw,h/ih):Math.max(w/iw,h/ih);
- const dw=iw*scale,dh=ih*scale;ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);
+ const dw=iw*scale,dh=ih*scale;ctx.save();const grade=window.REEL_ATELIER_BRAND?.get?.().theme||'dark';if('filter' in ctx)ctx.filter=grade==='light'?'contrast(1.055) brightness(1.05) saturate(.96)':'contrast(1.08) brightness(1.015) saturate(.92) sepia(.065)';ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);ctx.restore();
 }
 function drawFrame(ctx,w,h,t,{exportMode=false}={}){
  ctx.fillStyle='#0a1019';ctx.fillRect(0,0,w,h);
@@ -472,8 +472,8 @@ async function exportVideo(){
    try{
     audio=new (window.AudioContext||window.webkitAudioContext)();await audio.resume();
     const dest=audio.createMediaStreamDestination();
-    if($('soundCheck').checked){for(const a of state.assets.filter(a=>a.type==='video'&&state.scenes.some(s=>s.assetId===a.id))){ensureAssetLoaded(a);let node=a.sourceNode;if(!node){node=audio.createMediaElementSource(a.element);a.sourceNode=node;}const gain=audio.createGain();gain.gain.value=.95;node.connect(gain).connect(dest);audioSources.push({asset:a,gain});}}
-    if(state.music){musicEl=new Audio(state.music.url);musicEl.loop=true;musicEl.preload='auto';const source=audio.createMediaElementSource(musicEl),gain=audio.createGain();gain.gain.value=.22;source.connect(gain).connect(dest);}
+    const voiceBus=typeof audio.createDynamicsCompressor==='function'?audio.createDynamicsCompressor():dest;if(voiceBus!==dest){voiceBus.threshold.value=-22;voiceBus.knee.value=16;voiceBus.ratio.value=2.5;voiceBus.attack.value=.005;voiceBus.release.value=.2;voiceBus.connect(dest);}if($('soundCheck').checked){for(const a of state.assets.filter(a=>a.type==='video'&&state.scenes.some(s=>s.assetId===a.id))){ensureAssetLoaded(a);let node=a.sourceNode;if(!node){node=audio.createMediaElementSource(a.element);a.sourceNode=node;}const gain=audio.createGain();gain.gain.value=.95;node.connect(gain).connect(voiceBus);audioSources.push({asset:a,gain});}}
+    if(state.music){musicEl=new Audio(state.music.url);musicEl.loop=true;musicEl.preload='auto';const source=audio.createMediaElementSource(musicEl),gain=audio.createGain();gain.gain.value=$('soundCheck').checked?.12:.22;source.connect(gain).connect(dest);}
     dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
    }catch(err){console.warn('오디오 합성 비활성화',err);$('exportStatus').textContent='음성 합성을 사용할 수 없어 무음 영상으로 계속합니다.';}
   }
