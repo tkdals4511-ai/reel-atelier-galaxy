@@ -48,6 +48,7 @@
   let running = false, assigning = false;
   let clipTried = false;
   let lastSteps = [];
+  let lastPlan = null;
   const directorSection = byId('aiDirectorPanel');
   if (!directorSection) return;
 
@@ -105,15 +106,22 @@
     return {type:top.id,score:top.score,basis:'이미지 AI의 장면 비교 분류 (추정)',confidence:'suggested'};
   }
   async function loadClip() {
-    if(clipPipe) return clipPipe;
-    if(clipTried) return null;
+    if(clipPipe)return clipPipe;
+    if(clipTried)return null;
     clipTried=true;
-    try {
-      setProgress('영상·사진의 의미를 비교하는 무료 AI 모델을 갤럭시에 준비 중입니다. 첫 실행에는 다운로드가 필요합니다.');
-      const tr=await importTransformers();
-      clipPipe=await tr.pipeline('zero-shot-image-classification','Xenova/clip-vit-base-patch32',{device:'wasm'});
-      return clipPipe;
-    }catch(error){console.warn('Semantic model unavailable',error);setProgress('시각 분류 모델을 실행할 수 없어 글자·장면 설명을 이용합니다. 부족한 컷은 사진·영상을 요청합니다.','warning');return null;}
+    const router=window.REEL_ATELIER_MODEL_ROUTER;
+    const preferred=router?.profile()?.backend||'wasm';
+    const devices=preferred==='webgpu'?['webgpu','wasm']:['wasm'];
+    for(const device of devices){
+      try {
+        setProgress('장면 의미 분석 AI 준비 · '+(device==='webgpu'?'GPU 가속':'호환 모드'));
+        const tr=await importTransformers();
+        clipPipe=await tr.pipeline('zero-shot-image-classification','Xenova/clip-vit-base-patch32',{device});
+        return clipPipe;
+      }catch(error){console.warn('CLIP '+device+' unavailable',error);clipPipe=null;}
+    }
+    setProgress('장면 인식 모델을 실행할 수 없어 화면 글자·이미지 설명을 우선 사용합니다. 불확실한 컷은 자료를 요청합니다.','warning');
+    return null;
   }
   async function classifyImage(image) {
     const pipe=await loadClip();if(!pipe)return null;
@@ -340,28 +348,43 @@
   }
   async function director() {
     if(running)return;
-    if(!state.ref){setProgress('먼저 ‘예시 릴스 가져오기’로 참고 영상을 선택해주세요.','warning');return;}
-    running=true;const b=byId('aiDirectorStart');b.disabled=true;lastSteps=[];
+    if(!state.ref){setProgress('예시 릴스 파일을 먼저 올려주세요.','warning');return;}
+    running=true;
+    const b=byId('aiDirectorStart');b.disabled=true;lastSteps=[];
+    const router=window.REEL_ATELIER_MODEL_ROUTER;
     try{
-      if(!state.analysis)await doStep('① 예시 영상 컷과 움직임 분석',analyzeReference,()=>!!state.analysis);
-      if(!state.analysis){setProgress('영상 컷 분석이 완료되지 않았습니다. 예시 MP4 파일을 확인해주세요.','warning');return;}
-      await doStep('② 화면 속 실제 문구 읽기 (OCR)',runOcrAnalysis,()=>state.scenes.some(s=>!!s.refOCR));
-      await doStep('③ 화면 속 인물·행동·자료 설명 AI 분석',runVisionAnalysis,()=>state.scenes.some(s=>!!s.refVision));
-      await doStep('④ 영상 후반 장면까지 추가 확인',reviewLaterFrames,()=>state.scenes.some(s=>(s.refVision||'').includes('후반 장면:')||(s.refOCR||'').includes(' / ')));
-      await doStep('⑤ 영상 음성 대사 분석',runSpeechAnalysis,()=>!!state.transcript);
+      if(!state.analysis)await doStep('영상 컷과 움직임 감지',analyzeReference,()=>!!state.analysis);
+      if(!state.analysis){setProgress('영상 구조 분석에 실패했습니다. MP4 파일을 확인해 주세요.','warning');return;}
+      lastPlan=router?.plan({duration:state.analysis.duration,scenes:state.scenes.length,bytes:state.ref?.file?.size||0})||{
+        device:{constrained:false,roomy:false,gpu:false},
+        tasks:{ocr:true,vision:true,speech:true,secondFrame:false,semantic:true,language:false},
+        description:'표준 분석'
+      };
+      const step=async(name,enabled,job,check)=>{
+        if(!enabled){lastSteps.push({name,ok:false,skipped:true});return;}
+        await doStep(name,job,check);
+      };
+      await step('화면 글자 인식 · OCR',lastPlan.tasks.ocr&&state.scenes.some(s=>!s.refOCR),
+        runOcrAnalysis,()=>state.scenes.some(s=>!!s.refOCR));
+      await step('인물·행동·사물 인식 · 이미지 설명 AI',lastPlan.tasks.vision&&state.scenes.some(s=>!s.refVision),
+        runVisionAnalysis,()=>state.scenes.some(s=>!!s.refVision));
+      lastPlan=router?.afterFirstPass(lastPlan,state.scenes)||lastPlan;
+      await step('장면 후반 내용 추가 확인',lastPlan.tasks.secondFrame,
+        reviewLaterFrames,()=>state.scenes.some(s=>(s.refVision||'').includes('후반 장면:')||(s.refOCR||'').includes(' / ')));
+      await step('영상 대사 인식 · Whisper',lastPlan.tasks.speech&&!state.transcript,
+        runSpeechAnalysis,()=>!!state.transcript);
       await releaseVisionMemory();
-      await doStep('⑥ 화면 의미 분류: 지도·학위·후기 등',recognizeScenes,()=>state.scenes.some(s=>guidedType(s)!=='unknown'));
+      await step('장면 의미 분류 · CLIP',lastPlan.tasks.semantic,
+        recognizeScenes,()=>state.scenes.some(s=>guidedType(s)!=='unknown'));
       makeCaptions();
-      // Resource-aware: skip the larger language model on unsupported devices.
-      if(navigator.gpu && (!navigator.deviceMemory || navigator.deviceMemory>=8)) {
-        await doStep('⑦ 로컬 AI가 컷별 촬영 요청·자막 기획',reasonWithLocalLanguageModel,()=>state.scenes.some(s=>!!s.aiNeed));
-      }
-      if(state.assets.length) await autoFill();
+      await step('촬영 자료·자막 AI 기획',lastPlan.tasks.language,
+        reasonWithLocalLanguageModel,()=>state.scenes.some(s=>!!s.aiNeed));
+      if(state.assets.length)await autoFill();
       renderAll();await persist();
-      const success=lastSteps.filter(s=>s.ok).map(s=>s.name.replace(/^[①②③④⑤⑥]\s*/,'')).join(' · ');
-      const failures=lastSteps.filter(s=>!s.ok).map(s=>s.name.replace(/^[①②③④⑤⑥]\s*/,'')).join(' · ');
-      setProgress(`${success||'기본 컷 분석'} 완료. ${failures?`분석 불완전: ${failures}. `:''}추가 자료 요청 ${requests().length}개 · 내 자료를 올리면 자동으로 매칭합니다.`,failures?'warning':'success');
-    }catch(e){console.error(e);setProgress('AI 제작 준비 중 오류: '+e.message,'warning');}
+      const sums=router?.summarize(lastSteps)||{successful:lastSteps.filter(x=>x.ok).length,failed:[]};
+      const missing=requests().length,warning=sums.failed.length>0;
+      setProgress('AI가 '+lastPlan.description+' 경로를 선택했습니다. 분석 '+sums.successful+'단계 완료'+(warning?' · 일부 단계 실행 실패':'')+'. 필요한 자료 '+missing+'개만 올려주세요.',warning?'warning':'success');
+    }catch(e){console.error('Adaptive AI director',e);setProgress('자동 분석 중 오류: '+e.message+'. 필요한 자료는 컷별로 직접 올릴 수 있습니다.','warning');}
     finally{running=false;b.disabled=false;}
   }
   byId('aiDirectorStart').addEventListener('click',director);
@@ -396,7 +419,7 @@
     classifyName,
     inferResult,
     guidedType,
-    getStatus:()=>({running,assigning,steps:lastSteps.map(s=>({...s}))}),
+    getStatus:()=>({running,assigning,steps:lastSteps.map(s=>({...s})),plan:lastPlan?{...lastPlan}:null}),
     run:director,
     autofill:autoFill,
     refresh:()=>{renderRequests();renderAll();}
