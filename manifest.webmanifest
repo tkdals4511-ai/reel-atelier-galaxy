@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "REEL ATELIER — 릴스 제작 스튜디오",
+  "short_name": "REEL ATELIER",
+  "description": "나의 릴스를 갤럭시에서 직접 만들고 편집하는 개인 스튜디오",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone"],
+  "orientation": "portrait",
+  "theme_color": "#0c111b",
+  "background_color": "#0c111b",
+  "icons": [
+    {"src":"./icon-192.png", "sizes":"192x192", "type":"image/png", "purpose":"any maskable"},
+    {"src":"./icon-512.png", "sizes":"512x512", "type":"image/png", "purpose":"any maskable"}
+  ]
+}
