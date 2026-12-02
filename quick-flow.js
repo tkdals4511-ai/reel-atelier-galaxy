@@ -3,6 +3,7 @@
    Instagram handles are navigation only: a public URL is not a video file. */
 'use strict';
 (function(){
+  const SHOT_TYPES=window.REEL_ATELIER_SHOT_TYPES||{};
   const main=document.querySelector('main.workspace');
   if(!main || !window.REEL_ATELIER_DIRECTOR) return;
   const $q=id=>document.getElementById(id);
@@ -16,13 +17,13 @@
       '<div class="q-steps" aria-label="제작 진행"><span id="qStepOne" class="active">01 참고 릴스</span><span id="qStepTwo">02 필요한 자료</span><span id="qStepThree">03 완성하기</span></div>',
       '<section class="q-card q-start" id="qStart"><div class="q-card-heading"><span class="q-label">STEP 01</span><h2>어떤 릴스를 만들까요?</h2><p>예시 릴스 파일 하나면 분석을 자동으로 시작합니다.</p></div>',
         '<label class="q-primary q-upload">＋ 예시 릴스 가져오기<input type="file" id="qReferenceFile" accept="video/*" hidden></label>',
-        '<details class="q-instagram"><summary>인스타그램에서 예시 찾기 <span>↗</span></summary>',
-          '<p>인스타그램 계정이나 릴스 주소를 입력하면 해당 페이지를 열어드립니다.</p>',
-          '<div class="q-inline"><input type="text" id="qInstagram" inputmode="url" spellcheck="false" placeholder="@계정아이디 또는 릴스 링크" aria-label="인스타그램 아이디 또는 링크"><button type="button" id="qInstagramOpen">찾기</button></div>',
-          '<p class="q-quiet">인스타그램 링크만으로 영상 내용이 자동 수집되지는 않습니다. 분석하려면 사용 권한이 있는 원본 영상 파일이 필요합니다.</p>',
+        '<details class="q-instagram"><summary>인스타그램에서 릴스 가져오는 방법 <span>↗</span></summary>',
+          '<p>인스타그램에서 마음에 드는 공개 릴스를 선택하고, 다운로드가 허용된 경우 공유 → 다운로드를 누르세요. 갤럭시 갤러리에서 해당 동영상을 선택해 공유 → REEL ATELIER로 보내면 자동 분석합니다. 앱이 공유 목록에 안 보이면 위의 파일 버튼을 이용하세요.</p>',
+          '<p class="q-quiet">릴스 공유가 URL로만 전달되면 영상 자체는 가져올 수 없습니다. 영상 파일을 선택해 주세요.</p>',
+          '<p class="q-quiet">저작권과 다운로드 허용 설정을 존중합니다. 이 기능은 공개 영상 다운로드가 허용된 경우에 동작합니다.</p>',
         '</details>',
       '</section>',
-      '<div class="q-banner" id="qBanner" role="status" aria-live="polite" hidden><span class="q-spinner" id="qSpinner"></span><div><strong id="qBannerTitle">AI가 준비하고 있어요</strong><p id="qBannerText">분석을 준비 중입니다.</p></div></div>',
+      '<div class="q-banner" id="qBanner" role="status" aria-live="polite" hidden><button class="q-change-ref" id="qChangeReference" type="button">다른 릴스</button><span class="q-spinner" id="qSpinner"></span><div><strong id="qBannerTitle">AI가 준비하고 있어요</strong><p id="qBannerText">분석을 준비 중입니다.</p></div></div>',
       '<section id="qNeedsSection" class="q-needs q-card" hidden><div class="q-card-heading"><span class="q-label">STEP 02</span><h2 id="qNeedsTitle">필요한 자료만 준비해주세요</h2><p id="qNeedsDesc">각 컷에 넣을 사진·영상을 요청합니다.</p></div>',
         '<div id="qNeedsList" class="q-needs-list"></div>',
         '<label class="q-secondary q-upload q-bulk">＋ 사진·영상 한 번에 올리기<input id="qBulkAssets" type="file" accept="image/*,video/*" multiple hidden></label>',
@@ -148,20 +149,8 @@
       $q('qBannerText').textContent=err.message||'다른 MP4 파일을 사용해주세요.';
     }finally{working=false;renderQuick();}
   }
+  $q('qChangeReference').addEventListener('click',()=>$q('qReferenceFile').click());
   $q('qReferenceFile').addEventListener('change',async e=>{const f=e.target.files?.[0];e.target.value='';await importReference(f);});
-  $q('qInstagramOpen').addEventListener('click',()=>{
-    const raw=$q('qInstagram').value.trim();
-    if(!raw)return $q('qInstagram').focus();
-    let url='';
-    if(/^https?:\/\//i.test(raw)){
-      try{const u=new URL(raw);if(!/^(www\.)?instagram\.com$/.test(u.hostname))throw Error('인스타그램 주소만 입력해주세요.');url=u.href;}catch(e){alert('인스타그램 주소를 확인해주세요.');return;}
-    }else{
-      const name=raw.replace(/^@/,'').replace(/^instagram\.com\//i,'').replace(/\/+$/,'');
-      if(!/^[A-Za-z0-9_.]{1,30}$/.test(name)){alert('인스타그램 아이디를 확인해주세요.');return;}
-      url='https://www.instagram.com/'+encodeURIComponent(name)+'/reels/';
-    }
-    window.open(url,'_blank','noopener,noreferrer');
-  });
   $q('qNeedsList').addEventListener('click',e=>{
     const upload=e.target.closest('[data-q-upload]');if(upload){
       activeShot=upload.dataset.qUpload;
