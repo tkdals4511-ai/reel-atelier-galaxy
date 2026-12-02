@@ -442,8 +442,8 @@ async function exportVideo(){
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){$('exportStatus').textContent='현재 브라우저에 영상 녹화 기능이 없습니다. 갤럭시 Chrome 최신 버전을 사용해주세요.';return;}
  if(!state.scenes.length)return;
  const withMedia=state.scenes.some(s=>!!assetById(s.assetId));
- if(!withMedia){$('exportStatus').textContent='내 사진·동영상이 지정된 컷이 없습니다. 영상을 만들기 전에 소재를 배치해주세요.';return;}
- if(!withMedia&&!confirm('내 사진·영상이 지정되지 않았습니다. 자막만 있는 영상으로 만들까요?'))return;
+ const textOnly=!!state.analysis&&state.scenes.every(s=>window.REEL_ATELIER_DIRECTOR?.guidedType(s)==='text');
+ if(!withMedia&&!textOnly){$('exportStatus').textContent='영상에 필요한 사진·동영상이 없습니다. 해당 컷에 자료를 추가해주세요.';return;}
  pause();state.exporting=true;$('exportButton').disabled=true;$('exportProgress').hidden=false;$('exportProgress').value=0;$('downloadLink').hidden=true;
  if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}
  const width=Number($('resolution').value),height=Math.round(width*16/9),fps=Number($('fps').value),total=durationTotal();
