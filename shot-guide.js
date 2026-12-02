@@ -34,6 +34,7 @@ function sceneGuide(scene){
  }
  return {type:'unknown',basis:content.trim()?'분석된 설명만으로 종류를 확정할 수 없습니다':'컷 분할만으로 내용은 알 수 없습니다',confidence:'unknown'};
 }
+window.REEL_ATELIER_SCENE_GUIDE=sceneGuide;
 function shotMediaLabel(media){return media==='video'?'추천: 동영상':media==='image'?'추천: 사진':'사진 또는 동영상';}
 function showSceneGuideInEditor(){
  const s=selectedScene();if(!s)return;
