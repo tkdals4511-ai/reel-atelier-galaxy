@@ -9,6 +9,7 @@
  const $=id=>document.getElementById(id);
  if(!window.REEL_ATELIER_DIRECTOR||!document.querySelector('main.workspace'))return;
  const director=window.REEL_ATELIER_DIRECTOR;
+ const freeAI=window.REEL_ATELIER_FREE_AI;
  const types=window.REEL_ATELIER_SHOT_TYPES||{};
  const storeKey='reel-atelier-v4-preferences';
  const defaults={prompt:'',usePortrait:false,style:'dark'};
@@ -26,6 +27,13 @@
  '<div class="v4-block"><div class="v4-label"><b>01</b><strong>예시 릴스</strong></div>',
  '<label class="v4-file">＋ 예시 릴스 업로드<input id="v4Reference" type="file" accept="video/*" hidden></label>',
  '<p class="v4-file-name" id="v4ReferenceLabel">아직 선택한 영상이 없습니다.</p></div>',
+ '<div class="v4-ai-panel" id="v4AIPanel"><div><strong id="v4AIStatus">무료 AI 생성 엔진 확인 중</strong><p id="v4AIHelp">고품질 생성형 이미지를 사용하려면 무료 엔진 연결이 필요합니다.</p></div>',
+ '<details id="v4AISetup"><summary>무료 AI 생성 엔진 연결 · 처음 한 번</summary>',
+ '<p>Agnes AI의 무료 이미지·동영상 생성 서비스를 사용합니다. 외부 서비스에서 발급한 무료 키를 이 기기에만 저장합니다. 텍스트 프롬프트와 생성 요청은 Agnes AI로 전송됩니다.</p>',
+ '<p><a href="https://platform.agnes-ai.com/" target="_blank" rel="noopener noreferrer">무료 Agnes AI 키 발급 사이트 열기</a></p>',
+ '<input id="v4AIKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="무료 API 키 입력" aria-label="Agnes AI API 키">',
+ '<button id="v4AISave" type="button" class="v4-connect">연결하기</button><button id="v4AIDisconnect" type="button" class="v4-disconnect">연결 해제</button>',
+ '<p id="v4AIKeyMessage" class="v4-file-name"></p></details></div>',
  '<div class="v4-block"><div class="v4-label"><b>02</b><strong>AI 인물</strong><small>선택사항</small></div>',
  '<div class="v4-person-options"><label class="v4-person"><input type="radio" name="v4PersonMode" value="auto" checked> 자동 인물 일러스트</label>',
  '<label class="v4-person"><input type="radio" name="v4PersonMode" value="photo"> 내 사진 사용</label></div>',
@@ -51,6 +59,20 @@
  let refFile=null,portraitFile=null,working=false,coverUrl=null,projectGeneration=0;
  $('v4Prompt').value=prefs.prompt;
  const setMsg=(s)=>{$('v4State').textContent=s;};
+ function refreshEngine(){
+  const active=!!freeAI?.connected?.();
+  $('v4AIStatus').textContent=active?'✓ 무료 생성형 AI 엔진 연결됨':'무료 생성형 AI 엔진 연결 필요';
+  $('v4AIHelp').textContent=active?'실제 이미지 생성 AI를 우선 사용하고, 서비스가 제한되면 대체 제작합니다.':'계정에서 무료 키를 한 번 발급받아 연결하면 이미지·짧은 영상 생성 모델을 자동으로 사용합니다. 연결하지 않으면 기기에서 일러스트 모션만 제작합니다.';
+  $('v4AISetup').open=!active;
+  $('v4AIDisconnect').hidden=!active;
+ }
+ $('v4AISave').addEventListener('click',()=>{
+  try{freeAI.saveKey($('v4AIKey').value);$('v4AIKey').value='';$('v4AIKeyMessage').textContent='✓ 이 휴대폰에만 연결 정보가 저장됐습니다.';refreshEngine();}
+  catch(e){$('v4AIKeyMessage').textContent=e.message||'연결 정보를 확인해 주세요.';}
+ });
+ $('v4AIDisconnect').addEventListener('click',()=>{freeAI.disconnect();$('v4AIKey').value='';$('v4AIKeyMessage').textContent='AI 엔진 연결을 해제했습니다.';refreshEngine();});
+ refreshEngine();
+
  function refreshMake(){ $('v4Make').disabled=working;$('v4Make').textContent=working?'AI 제작 중…':'✦ 새로운 릴스 만들기'; }
  $('v4Reference').addEventListener('change',e=>{refFile=e.target.files?.[0]||null;e.target.value='';$('v4ReferenceLabel').textContent=refFile?refFile.name:'아직 선택한 영상이 없습니다.';});
  document.querySelectorAll('input[name="v4PersonMode"]').forEach(r=>r.addEventListener('change',()=>{
@@ -213,15 +235,38 @@
       if(token!==projectGeneration)throw Error('취소된 작업입니다.');
       const scene=originalScenes[i],brief=storyboard(scene,i);
       setMsg('새로운 장면 이미지 제작 중 '+(i+1)+' / '+originalScenes.length);
-      const file=await createFrame(brief,i,originalScenes.length,bitmap);
-      const id=uid(),record={id,name:file.name,type:'image',file};
+      const aiConnected=!!freeAI?.connected?.();
+      let file=null,kind='image',generatedReal=false;
+      if(aiConnected){
+        const topic=[prefs.prompt,brief.reference,state.transcript].filter(Boolean).join(' ').slice(0,200);
+        const aiPrompt=freeAI.promptFor(brief,{topic,character:prefs.usePortrait?'portrait':'auto'});
+        // Up to two action shots use actual video generation. All remaining scenes
+        // use generated photographic stills with slow camera motion.
+        const motionScene=['coaching','exercise','introduction'].includes(brief.type);
+        const motionCount=newScenes.filter(s=>s.freeVideoV4).length;
+        if(motionScene && motionCount<2 && !prefs.usePortrait){
+          try{
+            setMsg('무료 AI가 실제 움직이는 장면을 생성하고 있습니다 · '+(i+1)+'/'+originalScenes.length);
+            file=await freeAI.video(aiPrompt,i,setMsg);
+            kind='video';generatedReal=true;
+          }catch(error){console.warn('Free video provider unavailable',error);setMsg('동영상 생성 제한: '+error.message+' · 생성형 이미지로 대체합니다.');}
+        }
+        if(!file){
+          try{
+            setMsg('무료 AI가 실사 이미지 제작 중 · '+(i+1)+'/'+originalScenes.length);
+            file=await freeAI.image(aiPrompt,i);generatedReal=true;
+          }catch(error){console.warn('Free image provider unavailable',error);setMsg('이미지 생성 제한: '+error.message+' · 내부 일러스트로 대체합니다.');}
+        }
+      }
+      if(!file)file=await createFrame(brief,i,originalScenes.length,bitmap);
+      const id=uid(),record={id,name:file.name,type:kind==='video'&&generatedReal?'video':'image',file};
       await storePut('media',record);
       const asset=toAsset(record);
       state.assets.push(asset);newAssets.push(asset);
       // Pre-decode generated illustrations so the first video frames do not appear blank.
       try{await asset.element?.decode?.();}catch(e){console.warn('Scene preview decoding',e);}
-      const prepared=newScene({...scene,id:uid(),assetId:id,caption:'',position:'bottom',size:'medium',zoom:'in',transition:'fade',syntheticV4:true,brief});
-      prepared.duration=Math.max(1.7,Math.min(6.0,Number(scene.duration)||2.8));
+      const prepared=newScene({...scene,id:uid(),assetId:id,caption:'',position:'bottom',size:'medium',zoom:kind==='video'?'none':'in',transition:'fade',syntheticV4:true,freeVideoV4:kind==='video',aiVisualV4:generatedReal,brief});
+      prepared.duration=kind==='video'?5:Math.max(1.7,Math.min(6.0,Number(scene.duration)||2.8));
       newScenes.push(prepared);
     }
     state.scenes=newScenes;state.selected=0;state.position=0;state.analysis=null;
@@ -239,7 +284,7 @@
     }
     // A single Generate tap should also start export: no second editor step.
     // Re-export remains available if the browser encoder rejects the first file.
-    setMsg('새 장면 제작 완료. 영상 파일을 자동으로 인코딩하고 있습니다…');
+    setMsg(freeAI?.connected?.()?'장면 제작 완료. 실제 생성형 AI 이미지·동영상과 필요시 대체 일러스트를 활용했습니다. 최종 영상을 인코딩하고 있습니다…':'일러스트 기반 동영상을 만들었습니다. 실사 생성형 AI를 사용하려면 상단에서 무료 엔진을 연결하세요.');
     $('resolution').value='1080';$('fps').value='30';$('soundCheck').checked=false;
     $('exportButton').click();
   }catch(e){console.error('Studio v4',e);setMsg('제작을 완료하지 못했습니다: '+(e.message||'알 수 없는 오류'));}
