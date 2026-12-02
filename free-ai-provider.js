@@ -57,9 +57,11 @@
    const mimetype=kind==='video'?'video/mp4':blob.type&&blob.type.startsWith('image/')?blob.type:'image/png';
    return new File([blob],'ai-generated-scene-'+(i+1)+'.'+ext,{type:mimetype});
  }
- async function image(prompt,index){
+ async function image(prompt,index,options={}){
+   const extra={ratio:'9:16',response_format:'url'};
+   if(options.referenceDataURL)extra.image=[options.referenceDataURL];
    const result=await request('/v1/images/generations',{method:'POST',body:{
-     model:IMAGE_MODEL,prompt,size:'1024x1536',extra_body:{ratio:'9:16',response_format:'url'}
+     model:IMAGE_MODEL,prompt,size:'1024x1536',extra_body:extra
    }});
    const item=result?.data?.[0]||result?.result?.data?.[0]||{};
    let blob;
