@@ -175,7 +175,9 @@
   if(old?.status==='working'){
    // Even if provider task continued server-side, on-device assembly cannot
    // be assumed to have survived. Never display an invented completion.
-   old.status='interrupted';old.message='앱이 닫혀 휴대폰에서 실행하던 합성이 중단됐습니다. 예시 릴스로 다시 제작할 수 있습니다.';
+   old.status='interrupted';
+   const pending=window.REEL_ATELIER_FREE_AI?.pendingTasks?.()?.length||0;
+   old.message=pending?'휴대폰 합성은 중단됐지만 서버에서 진행 중인 AI 영상 '+pending+'개가 있습니다. 다시 제작하면 기존 서버 작업 번호로 이어서 확인합니다.':'앱이 닫혀 휴대폰에서 실행하던 합성이 중단됐습니다. 예시 릴스로 다시 제작할 수 있습니다.';
   }
   active=old;persist();updateUI();visibleArchive();
  }
