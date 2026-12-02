@@ -10,7 +10,7 @@
    const cores=finite(navigator.hardwareConcurrency,4);
    const gpu=!!navigator.gpu;
    const constrained=(memory>0&&memory<=4)||(cores>0&&cores<=4);
-   const roomy=memory>=8&&cores>=6;
+   const roomy=(memory>=8&&cores>=6)||(memory===0&&cores>=8&&gpu);
    return {memoryGB:memory||null,cores,gpu,constrained,roomy,backend:gpu&&roomy?'webgpu':'wasm'};
  }
  function plan({duration=0,scenes=0,bytes=0,device}={}){
