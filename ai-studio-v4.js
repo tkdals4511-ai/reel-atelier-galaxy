@@ -29,7 +29,7 @@
  '<p class="v4-file-name" id="v4ReferenceLabel">아직 선택한 영상이 없습니다.</p></div>',
  '<div class="v4-ai-panel" id="v4AIPanel"><div><strong id="v4AIStatus">무료 AI 생성 엔진 확인 중</strong><p id="v4AIHelp">고품질 생성형 이미지를 사용하려면 무료 엔진 연결이 필요합니다.</p></div>',
  '<details id="v4AISetup"><summary>무료 AI 생성 엔진 연결 · 처음 한 번</summary>',
- '<p>Agnes AI의 무료 이미지·동영상 생성 서비스를 사용합니다. 외부 서비스에서 발급한 무료 키를 이 기기에만 저장합니다. 텍스트 프롬프트와 생성 요청은 Agnes AI로 전송됩니다.</p>',
+ '<p>Agnes AI의 무료 이미지·동영상 생성 서비스를 사용합니다. 외부 서비스에서 발급한 무료 키를 이 기기에만 저장합니다. 텍스트 프롬프트 및 AI 생성을 위해 선택한 사진은 Agnes AI로 전송됩니다. 사진 속 인물의 재현은 완벽하게 보장되지 않습니다.</p>',
  '<p><a href="https://platform.agnes-ai.com/" target="_blank" rel="noopener noreferrer">무료 Agnes AI 키 발급 사이트 열기</a></p>',
  '<input id="v4AIKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="무료 API 키 입력" aria-label="Agnes AI API 키">',
  '<button id="v4AISave" type="button" class="v4-connect">연결하기</button><button id="v4AIDisconnect" type="button" class="v4-disconnect">연결 해제</button>',
@@ -157,6 +157,13 @@
   else if(type==='exercise'||type==='coaching'||type==='introduction')human(ctx,cx,cy,.85,gold);
   else knee(ctx,cx,cy,.85,gold);
  }
+ async function portraitDataURL(file){
+  if(!file||!file.type.startsWith('image/'))return null;
+  if(file.size>8*1024*1024)throw Error('인물 참고 사진은 8MB 이하만 지원합니다. 작은 사진을 골라주세요.');
+  return await new Promise((resolve,reject)=>{
+    const r=new FileReader();r.onload=()=>resolve(String(r.result||''));r.onerror=()=>reject(Error('얼굴 사진을 읽지 못했습니다.'));r.readAsDataURL(file);
+  });
+ }
  async function photoBitmap(file){
   if(!file)return null;
   try{
@@ -230,6 +237,7 @@
     // Local, original visual generation is currently the fallback when a real
     // cloud text-to-video provider has not been connected.
     bitmap=prefs.usePortrait?await photoBitmap(portraitFile):null;
+    const portraitReference=freeAI?.connected?.()&&prefs.usePortrait?await portraitDataURL(portraitFile):null;
     const originalScenes=[...state.scenes],newAssets=[],newScenes=[];
     for(let i=0;i<originalScenes.length;i++){
       if(token!==projectGeneration)throw Error('취소된 작업입니다.');
@@ -254,7 +262,7 @@
         if(!file){
           try{
             setMsg('무료 AI가 실사 이미지 제작 중 · '+(i+1)+'/'+originalScenes.length);
-            file=await freeAI.image(aiPrompt,i);generatedReal=true;
+            file=await freeAI.image(aiPrompt,i,{referenceDataURL:portraitReference});generatedReal=true;
           }catch(error){console.warn('Free image provider unavailable',error);setMsg('이미지 생성 제한: '+error.message+' · 내부 일러스트로 대체합니다.');}
         }
       }
