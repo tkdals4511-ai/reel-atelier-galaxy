@@ -13,6 +13,7 @@ const SHOT_TYPES={
  facility:{label:'센터 · 공간 소개',media:'either',need:'운동 공간, 시설, 기구를 촬영한 사진이나 영상을 올려주세요.',how:'전체 분위기나 핵심 기구가 보이는 세로 자료를 추천합니다.'},
  text:{label:'제목 · 정보 카드',media:'image',need:'해당 문구를 담을 배경 사진 또는 직접 만든 정보 카드 이미지를 올려주세요.',how:'자막이 잘 보이도록 비어 있는 공간이 있는 배경을 추천합니다.'}
 };
+window.REEL_ATELIER_SHOT_TYPES=SHOT_TYPES;
 const SHOT_PATTERNS=[
  ['credential',/(학위|졸업장|졸업증|대학원|박사|석사|학사|수료증|자격증|면허증|certificat|diploma|degree|ph\.?d\.?|master'?s|graduat|university|credential|license)/i],
  ['coaching',/(운동.{0,8}(지도|수업|교정|티칭)|자세.{0,6}(교정|지도)|회원.{0,10}(지도|운동|레슨)|개인.{0,5}(레슨|트레이닝)|트레이너.{0,8}(지도|레슨|회원)|training session|personal train|coaching|coaching a|instructing|trainer (helping|guiding)|instructor|teaching (exercise|fitness)|spotting (a|the)|helping (a|the) (client|person))/i],
