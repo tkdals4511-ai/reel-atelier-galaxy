@@ -1,225 +1,208 @@
-/* REEL ATELIER v2.4 · simple on-device creation workflow.
-   All videos remain on the phone. The advanced editor and saved projects are retained.
-   Instagram handles are navigation only: a public URL is not a video file. */
+/* REEL ATELIER v3.0 — three-action reel maker.
+   Previous editing engine and projects remain available internally. */
 'use strict';
 (function(){
-  const SHOT_TYPES=window.REEL_ATELIER_SHOT_TYPES||{};
-  const main=document.querySelector('main.workspace');
-  if(!main || !window.REEL_ATELIER_DIRECTOR) return;
-  const $q=id=>document.getElementById(id);
-  const oldChildren=[...main.children];
-  const advanced=document.createElement('div');advanced.id='legacyWorkspace';advanced.className='q-legacy';
-  oldChildren.forEach(node=>advanced.appendChild(node));
-  main.appendChild(advanced);
-  main.insertAdjacentHTML('afterbegin',[
-    '<section id="quickStudio" class="q-studio" aria-label="간편 릴스 자동 제작">',
-      '<div class="q-heading"><div><p class="q-kicker">REEL ATELIER · SMART STUDIO</p><h1>예시만 골라주세요.<br><em>제작은 AI가 돕겠습니다.</em></h1><p>필요한 사진·영상만 요청하고, 나머지는 자동으로 준비합니다.</p></div><span class="q-spark" aria-hidden="true">✦</span></div>',
-      '<div class="q-steps" aria-label="제작 진행"><span id="qStepOne" class="active">01 참고 릴스</span><span id="qStepTwo">02 필요한 자료</span><span id="qStepThree">03 완성하기</span></div>',
-      '<section class="q-card q-start" id="qStart"><div class="q-card-heading"><span class="q-label">STEP 01</span><h2>어떤 릴스를 만들까요?</h2><p>예시 릴스 파일 하나면 분석을 자동으로 시작합니다.</p></div>',
-        '<label class="q-primary q-upload">＋ 예시 릴스 가져오기<input type="file" id="qReferenceFile" accept="video/*" hidden></label>',
-        '<details class="q-instagram"><summary>인스타그램에서 릴스 가져오는 방법 <span>↗</span></summary>',
-          '<p>인스타그램에서 마음에 드는 공개 릴스를 선택하고, 다운로드가 허용된 경우 공유 → 다운로드를 누르세요. 갤럭시 갤러리에서 해당 동영상을 선택해 공유 → REEL ATELIER로 보내면 자동 분석합니다. 앱이 공유 목록에 안 보이면 위의 파일 버튼을 이용하세요.</p>',
-          '<p class="q-quiet">릴스 공유가 URL로만 전달되면 영상 자체는 가져올 수 없습니다. 영상 파일을 선택해 주세요.</p>',
-          '<p class="q-quiet">저작권과 다운로드 허용 설정을 존중합니다. 이 기능은 공개 영상 다운로드가 허용된 경우에 동작합니다.</p>',
-        '</details>',
-      '</section>',
-      '<div class="q-banner" id="qBanner" role="status" aria-live="polite" hidden><button class="q-change-ref" id="qChangeReference" type="button">다른 릴스</button><span class="q-spinner" id="qSpinner"></span><div><strong id="qBannerTitle">AI가 준비하고 있어요</strong><p id="qBannerText">분석을 준비 중입니다.</p></div></div>',
-      '<section id="qNeedsSection" class="q-needs q-card" hidden><div class="q-card-heading"><span class="q-label">STEP 02</span><h2 id="qNeedsTitle">필요한 자료만 준비해주세요</h2><p id="qNeedsDesc">각 컷에 넣을 사진·영상을 요청합니다.</p></div>',
-        '<div id="qNeedsList" class="q-needs-list"></div>',
-        '<label class="q-secondary q-upload q-bulk">＋ 사진·영상 한 번에 올리기<input id="qBulkAssets" type="file" accept="image/*,video/*" multiple hidden></label>',
-        '<input id="qShotAsset" type="file" accept="image/*,video/*" hidden>',
-        '<div class="q-small-status" id="qNeedsStatus"></div>',
-      '</section>',
-      '<section id="qFinish" class="q-finish q-card" hidden><div class="q-card-heading"><span class="q-label">STEP 03</span><h2>내 릴스 미리보기</h2><p>AI가 재구성한 결과를 보고 마음에 들면 저장하세요.</p></div>',
-        '<div id="qPreviewHost" class="q-preview-host"></div>',
-        '<div class="q-quality"><label for="qQuality">영상 품질</label><select id="qQuality"><option value="720">안정적 · HD</option><option value="1080">고화질 · FHD</option></select></div>',
-        '<button type="button" class="q-primary" id="qMakeReel">릴스 만들기 <span>→</span></button>',
-        '<div class="q-small-status" id="qExportMessage" aria-live="polite"></div><div id="qExportHost"></div>',
-      '</section>',
-      '<div class="q-tools"><details id="qTextChange" class="q-text-tools"><summary>자막이나 문구 바꾸기</summary><p>예: 1번 컷 자막을 ‘운동은 정확하게’로</p><div class="q-inline"><input id="qTextInput" placeholder="어떻게 바꿀까요?"><button type="button" id="qTextApply">적용</button></div><p id="qTextResponse" class="q-quiet"></p></details>',
-        '<button type="button" class="q-advanced-toggle" id="qAdvancedToggle" aria-expanded="false">세부 편집·설정 <span>⌄</span></button></div>',
-      '<div class="q-footnote">사용료 0원 · 휴대폰 안에서 처리 · 기존 작업 자동 보관</div>',
-    '</section>'
-  ].join(''));
-  document.body.classList.add('q-mode');
-  const wrap=document.querySelector('.reelWrap');
-  if(wrap) $q('qPreviewHost').appendChild(wrap);
-  const link=document.getElementById('downloadLink');
-  if(link) $q('qExportHost').appendChild(link);
-  const prog=document.getElementById('exportProgress');
-  if(prog) $q('qExportHost').prepend(prog);
-  let activeShot=null;
-  let working=false;
-  let renderPending=false;
-  let lastRenderKey='';
-  let progressMirror=null;
-  const safe=x=>escapeHTML(String(x==null?'':x));
-  function reasonFor(scene){
-    const type=window.REEL_ATELIER_DIRECTOR.guidedType(scene);
-    const info=SHOT_TYPES[type]||SHOT_TYPES.unknown;
-    let desc=(scene.aiNeedType===type && scene.aiNeed) || info.need;
-    return {type,info,desc,manual:!!scene.shotTypeManual};
+ const main=document.querySelector('main.workspace');
+ const director=window.REEL_ATELIER_DIRECTOR,brand=window.REEL_ATELIER_BRAND;
+ const types=window.REEL_ATELIER_SHOT_TYPES||{};
+ if(!main||!director||!brand)return;
+ const get=id=>document.getElementById(id),safe=s=>escapeHTML(String(s??''));
+ const legacy=document.createElement('div');legacy.id='v3Internal';legacy.setAttribute('aria-hidden','true');
+ [...main.children].forEach(child=>legacy.appendChild(child));
+ main.appendChild(legacy);
+ const studio=document.createElement('section');studio.id='v3Studio';studio.className='v3-studio';
+ main.insertBefore(studio,legacy);
+ studio.innerHTML=[
+ '<div class="v3-head"><p class="v3-overline">REEL ATELIER <span>✦</span> GALAXY</p>',
+ '<h1>예시만 보여주세요.<em>제작은 AI가 돕습니다.</em></h1>',
+ '<p>필요한 자료만 올리면, 늘 같은 분위기의 릴스로 완성합니다.</p></div>',
+ '<section class="v3-pane"><span class="v3-num">01</span><div class="v3-body">',
+ '<h2>예시 릴스 올리기</h2><p id="v3RefStatus" class="v3-sub">예시 영상 파일을 선택하면 내용을 자동 분석합니다.</p>',
+ '<label class="v3-main-action">＋ 예시 릴스 선택<input type="file" id="v3RefInput" accept="video/*" hidden></label>',
+ '</div></section>',
+ '<div id="v3Loading" class="v3-loading" role="status" aria-live="polite" hidden><span class="v3-pulse"></span><div><strong>AI가 영상을 살펴보고 있어요</strong><p id="v3LoadingText">내용과 컷을 분석합니다.</p></div></div>',
+ '<section class="v3-pane"><span class="v3-num">02</span><div class="v3-body">',
+ '<h2>필요한 자료 올리기</h2><p id="v3MaterialStatus" class="v3-sub">예시 릴스의 필요한 자료만 요청합니다.</p>',
+ '<div id="v3NeedList" class="v3-needs"></div>',
+ '<label class="v3-secondary-action">＋ 내 사진·영상 한 번에 올리기<input id="v3BatchInput" type="file" accept="image/*,video/*" multiple hidden></label>',
+ '<input id="v3SingleInput" type="file" accept="image/*,video/*" hidden><p id="v3MaterialFeedback" class="v3-feedback" aria-live="polite"></p>',
+ '</div></section>',
+ '<section class="v3-pane"><span class="v3-num">03</span><div class="v3-body">',
+ '<h2>수정 요청 또는 생성하기</h2>',
+ '<textarea id="v3Command" rows="2" class="v3-command" placeholder="수정할 내용이 있을 때만 입력하세요.&#10;예: 전체 분위기를 더 밝게"></textarea>',
+ '<button class="v3-apply" id="v3Apply" type="button">수정 요청 적용</button>',
+ '<p id="v3CommandFeedback" class="v3-feedback" aria-live="polite"></p>',
+ '<div id="v3PreviewSection" class="v3-preview" hidden><div id="v3PreviewSlot"></div></div>',
+ '<button class="v3-generate" id="v3Generate" type="button" disabled>예시 릴스를 올려주세요</button>',
+ '<p id="v3OutputStatus" class="v3-feedback" aria-live="polite"></p>',
+ '<div id="v3DownloadArea" class="v3-download"><div id="v3OutputSlot"></div>',
+ '<a id="v3Cover" class="v3-cover" download="REEL_ATELIER_COVER.png" hidden>표지 이미지 저장</a></div>',
+ '</div></section>',
+ '<p class="v3-foot">SIGNATURE STYLE · 시그니처 디자인 자동 적용</p>'
+ ].join('');
+ document.body.classList.add('v3-mode');
+ const videoPreview=document.querySelector('.reelWrap');
+ if(videoPreview)get('v3PreviewSlot').appendChild(videoPreview);
+ const dl=get('downloadLink');if(dl)get('v3OutputSlot').appendChild(dl);
+ const pg=get('exportProgress');if(pg)get('v3OutputSlot').prepend(pg);
+ let processing=false,batching=false,currentShot=null,coverURL=null,lastCardKey='',queued=false;
+ function outstanding(){return state.analysis?director.getRequests():[];}
+ function isReady(){
+  return !!state.analysis && outstanding().length===0 &&
+    state.scenes.some(s=>!!assetById(s.assetId));
+ }
+ function renderCards(requests){
+  return requests.map(r=>{
+   const scene=state.scenes.find(s=>s.id===r.id);if(!scene)return '';
+   const thumb=scene.refThumb?'<img src="'+scene.refThumb+'" alt="참고 컷 '+r.number+'">':'<div class="v3-no-thumb">✦</div>';
+   const name=types[r.type]?.label||'내용 확인 필요';
+   const options=Object.keys(types).map(t=>'<option value="'+safe(t)+'"'+(t===r.type?' selected':'')+'>'+safe(types[t].label)+'</option>').join('');
+   return '<article class="v3-need" data-v3-scene="'+safe(r.id)+'"><div class="v3-need-row"><div class="v3-thumb">'+thumb+'</div>'+
+    '<div class="v3-need-description"><span>'+r.number+'번 컷 · '+safe(r.kind||'사진 또는 영상')+'</span><strong>'+safe(r.need)+'</strong></div></div>'+
+    '<button class="v3-upload-cut" type="button" data-v3-upload="'+safe(r.id)+'">＋ 이 컷에 올리기</button>'+
+    (r.type==='unknown'?'<details class="v3-unknown"><summary>AI가 장면을 정확히 모르겠어요 · 종류 지정</summary><select data-v3-type="'+safe(r.id)+'">'+options+'</select></details>':'')+
+    '</article>';
+  }).join('');
+ }
+ function render(){
+  const hasRef=!!state.ref,analyzed=!!state.analysis,run=director.getStatus().running;
+  const busy=processing||batching||run,missing=outstanding(),ready=isReady();
+  get('v3RefStatus').textContent=hasRef?'✓ '+state.ref.name:'예시 영상 파일을 선택하면 내용을 자동 분석합니다.';
+  get('v3Loading').hidden=!hasRef||(!busy&&analyzed);
+  if(hasRef)get('v3LoadingText').textContent=get('aiDirectorProgress')?.textContent||'장면을 분석하고 있어요.';
+  get('v3MaterialStatus').textContent=!hasRef?'예시 릴스의 필요한 자료만 요청합니다.':
+    !analyzed?'AI 분석을 진행하고 있습니다.':
+    missing.length?missing.length+'개 장면에 사진 또는 영상이 더 필요합니다.':
+    ready?'✓ 모든 자료가 준비됐습니다.':'영상용 사진이나 영상을 올려주세요.';
+  const key=JSON.stringify({analyzed,missing:missing.map(r=>[r.id,r.type,r.kind,r.need]),s:state.scenes.map(s=>[s.id,s.assetId,s.shotTypeManual])});
+  if(key!==lastCardKey){
+   lastCardKey=key;
+   get('v3NeedList').innerHTML=!analyzed?'':missing.length?renderCards(missing):
+    '<div class="v3-all-set">✓ 필요한 자료가 모두 준비됐습니다.</div>';
   }
-  function missingFor(scene){
-    const {type}=reasonFor(scene);
-    return type!=='text' && !assetById(scene.assetId);
+  get('v3PreviewSection').hidden=!ready;
+  const gen=get('v3Generate');gen.disabled=!ready||busy||state.exporting;
+  gen.textContent=state.exporting?'릴스 생성 중…':!hasRef?'예시 릴스를 올려주세요':
+   !analyzed?'AI 분석 중…':!ready?'필요한 자료를 올려주세요':'✦ 릴스 생성하기';
+  get('v3OutputStatus').textContent=get('exportStatus')?.textContent||'';
+ }
+ function queue(){
+  if(queued)return;queued=true;
+  requestAnimationFrame(()=>{queued=false;render();});
+ }
+ function refreshBrand(){brand.apply();renderAll();autosave();}
+ async function importReference(file){
+  if(!file)return;
+  if(!(file.type||'').startsWith('video/')){get('v3MaterialFeedback').textContent='영상 파일을 선택해주세요.';return;}
+  if(processing)return;
+  processing=true;get('v3MaterialFeedback').textContent='';
+  get('v3Cover').hidden=true;
+  if(coverURL){URL.revokeObjectURL(coverURL);coverURL=null;}
+  brand.clearTitle();queue();
+  try{
+   await setReference(file);
+   await director.run();
+   if(!state.analysis)throw new Error('영상 분석을 마치지 못했습니다. MP4 동영상을 확인해주세요.');
+   refreshBrand();
+  }catch(e){
+   console.error(e);
+   get('v3MaterialFeedback').textContent='영상 분석 오류: '+e.message;
+  }finally{processing=false;queue();}
+ }
+ get('v3RefInput').addEventListener('change',async e=>{
+  const file=e.target.files?.[0];e.target.value='';await importReference(file);
+ });
+ get('v3NeedList').addEventListener('click',e=>{
+  const btn=e.target.closest('[data-v3-upload]');if(!btn)return;
+  const scene=state.scenes.find(s=>s.id===btn.dataset.v3Upload);if(!scene)return;
+  currentShot=scene.id;
+  const media=types[director.guidedType(scene)]?.media;
+  get('v3SingleInput').accept=media==='video'?'video/*':media==='image'?'image/*':'video/*,image/*';
+  get('v3SingleInput').click();
+ });
+ get('v3NeedList').addEventListener('change',e=>{
+  const select=e.target.closest('[data-v3-type]');if(!select||!types[select.value])return;
+  const scene=state.scenes.find(s=>s.id===select.dataset.v3Type);if(!scene)return;
+  scene.shotTypeManual=select.value;scene.shotNote=types[select.value].need;
+  renderAll();autosave();queue();
+ });
+ get('v3SingleInput').addEventListener('change',async e=>{
+  const file=e.target.files?.[0],shot=currentShot;e.target.value='';currentShot=null;
+  if(!file||!shot)return;
+  const scene=state.scenes.find(s=>s.id===shot);if(!scene)return;
+  const media=types[director.guidedType(scene)]?.media;
+  if(media==='video'&&!file.type.startsWith('video/')||media==='image'&&!file.type.startsWith('image/')){
+   get('v3MaterialFeedback').textContent='이 컷에 요청된 사진/동영상 유형과 맞지 않습니다.';return;
   }
-  function needs(){
-    return state.scenes.map((scene,index)=>({scene,index})).filter(x=>missingFor(x.scene));
+  batching=true;
+  try{
+   const before=new Set(state.assets.map(a=>a.id));
+   await addAssets([file]);
+   const added=state.assets.find(a=>!before.has(a.id));
+   if(!added)throw new Error('파일을 저장하지 못했습니다.');
+   scene.assetId=added.id;
+   refreshBrand();
+   get('v3MaterialFeedback').textContent='✓ '+(state.scenes.indexOf(scene)+1)+'번 컷에 자료가 연결됐습니다.';
+  }catch(e){get('v3MaterialFeedback').textContent='추가 실패: '+e.message;}
+  finally{batching=false;queue();}
+ });
+ get('v3BatchInput').addEventListener('change',async e=>{
+  const files=[...e.target.files];e.target.value='';if(!files.length)return;
+  batching=true;get('v3MaterialFeedback').textContent='AI가 사진·영상의 내용을 비교해 배치 중입니다.';queue();
+  try{
+   await addAssets(files);
+   await director.autofill();
+   refreshBrand();
+   get('v3MaterialFeedback').textContent='✓ 자동 배치했습니다. 확실하지 않은 장면만 위에 남겼습니다.';
+  }catch(err){get('v3MaterialFeedback').textContent='처리 오류: '+err.message;}
+  finally{batching=false;queue();}
+ });
+ get('v3Apply').addEventListener('click',()=>{
+  const command=get('v3Command').value.trim();if(!command)return;
+  let message='';
+  const quoted=command.match(/[‘'“"]([^’'”"]{1,90})[’'”"]/);
+  if(/(?:표지|커버)\s*(?:제목|문구)/.test(command)){
+   if(quoted){brand.setTitle(quoted[1]);message='✓ 표지 제목을 바꿨습니다.';}
+   else message='예: 표지 제목을 ‘운동의 기준’으로 바꿔줘';
+  }else if(/(?:브랜드명|브랜드 이름|서명)/.test(command)){
+   if(quoted){brand.setName(quoted[1]);message='✓ 브랜드 이름을 앞으로도 동일하게 적용합니다.';}
+   else message='예: 브랜드 이름을 ‘이상민 트레이너’로 바꿔줘';
+  }else if(/(?:전체|영상|릴스|분위기|톤|색감).*(?:밝게|화이트|화사하게|깨끗하게)/.test(command)){
+   brand.setTheme('light');message='✓ 전체 색감을 밝은 시그니처 톤으로 맞췄습니다.';
+  }else if(/(?:전체|영상|릴스|분위기|톤|색감).*(?:어둡게|고급스럽게|골드|다크|시네마)/.test(command)){
+   brand.setTheme('dark');message='✓ 전체 색감을 다크 골드 시그니처 톤으로 맞췄습니다.';
+  }else{
+   get('commandInput').value=command;get('applyCommand').click();
+   const feedback=get('commandResult')?.textContent||'';
+   message=/적용 완료/.test(feedback)?'✓ '+feedback:
+     '이 수정은 현재 자동 적용할 수 없습니다. 예: “2번 컷 3초로”, “전체 자막을 ‘정확한 운동’으로”, “전체 분위기 밝게”.';
   }
-  function renderCards(list){
-    return list.map(({scene,index})=>{
-      const info=reasonFor(scene);
-      const thumb=scene.refThumb ? '<img loading="lazy" src="'+scene.refThumb+'" alt="참고 영상 '+(index+1)+'번 컷">' : '<div class="q-thumb-placeholder">✦</div>';
-      const media=info.info.media==='video'?'동영상':info.info.media==='image'?'사진':'사진 또는 동영상';
-      const label=info.info.label;
-      const canEdit=info.type==='unknown';
-      const options=Object.keys(SHOT_TYPES).map(key=>'<option value="'+safe(key)+'" '+(key===info.type?'selected':'')+'>'+safe(SHOT_TYPES[key].label)+'</option>').join('');
-      return '<article class="q-need" data-q-scene="'+safe(scene.id)+'"><div class="q-need-top"><div class="q-thumb">'+thumb+'</div><div class="q-need-description"><span class="q-cut-tag">'+(index+1)+'번 컷 · '+Number(scene.duration||0).toFixed(1)+'초 · '+media+'</span><strong>'+safe(label)+'</strong><p>'+safe(info.desc)+'</p></div></div>'+
-        (canEdit?'<label class="q-category-label">AI가 내용을 확신하지 못했습니다. 장면 유형 선택<select class="q-category" data-q-type="'+safe(scene.id)+'">'+options+'</select></label>':'<button class="q-category-link" type="button" data-q-reclassify="'+safe(scene.id)+'">내용이 다르게 인식됐나요?</button><div class="q-category-box" id="category-'+safe(scene.id)+'" hidden><select class="q-category" data-q-type="'+safe(scene.id)+'">'+options+'</select></div>')+
-        '<button class="q-item-upload" data-q-upload="'+safe(scene.id)+'" type="button">＋ '+media+' 올리기</button></article>';
-    }).join('');
-  }
-  function statusNote(){
-    const raw=$q('aiDirectorProgress')?.textContent||'';
-    if(!state.ref) return '';
-    if(!state.analysis) return raw || '영상 구조를 파악하고 있습니다.';
-    return raw || 'AI가 필요한 자료를 판단하고 있습니다.';
-  }
-  function scheduled(){
-    if(renderPending) return;
-    renderPending=true;
-    requestAnimationFrame(()=>{renderPending=false;renderQuick();});
-  }
-  function renderQuick(){
-    const hasRef=!!state.ref;
-    const analyzed=!!state.analysis;
-    const pending=analyzed?needs():[];
-    const done=analyzed&&!pending.length;
-    const scenes=state.scenes.length;
-    $q('qStart').hidden=hasRef;
-    $q('qNeedsSection').hidden=!analyzed;
-    $q('qFinish').hidden=!done;
-    $q('qStepOne').classList.toggle('active',!hasRef);
-    $q('qStepTwo').classList.toggle('active',hasRef&&!done);
-    $q('qStepThree').classList.toggle('active',done);
-    $q('qTextChange').hidden=!analyzed;
-    $q('qBanner').hidden=!hasRef;
-    if(hasRef){
-      const running=window.REEL_ATELIER_DIRECTOR.getStatus().running;
-      const title=running?'AI가 영상 내용을 분석하고 있습니다':!analyzed?'영상 구조를 분석하고 있습니다':done?'촬영 자료 준비 완료':'부족한 자료가 있습니다';
-      const msg=running?statusNote():!analyzed?'갤럭시에서 예시 릴스 장면을 확인하고 있어요.':done?scenes+'개 컷을 준비했습니다. 미리보기를 확인하세요.':pending.length+'개 컷의 자료가 더 필요합니다.';
-      $q('qBannerTitle').textContent=title;
-      $q('qBannerText').textContent=msg;
-      $q('qSpinner').hidden=!running&&!working;
-      $q('qBanner').classList.toggle('success',done);
-    }
-    if(analyzed){
-      const key=state.scenes.map(s=>[s.id,s.assetId,s.shotTypeManual,s.refOCR,s.refVision,s.aiNeed,s.aiSemantic?.type].join(':')).join('|');
-      if(key!==lastRenderKey){
-        lastRenderKey=key;
-        $q('qNeedsList').innerHTML=pending.length ? renderCards(pending) : '<div class="q-all-ready"><strong>✓ 모든 컷 준비 완료</strong><p>사진·영상이 각 컷에 연결됐습니다. 미리보기에서 확인하세요.</p></div>';
-      }
-      $q('qNeedsTitle').textContent=pending.length?'필요한 자료 '+pending.length+'개만 올려주세요':'모든 자료가 준비됐어요';
-      $q('qNeedsDesc').textContent=pending.length?'예시의 컷에 맞게 요청합니다. 맞는 자료가 없다면 직접 촬영해 올려주세요.':'자료를 바꾸고 싶으면 세부 편집에서 수정할 수 있어요.';
-      $q('qNeedsStatus').textContent=(scenes-pending.length)+'/'+scenes+'개 컷 준비 · 저장은 갤럭시에서 자동 진행';
-    }
-    if(progressMirror!==$('exportStatus')?.textContent){
-      progressMirror=$('exportStatus')?.textContent;
-      $q('qExportMessage').textContent=progressMirror||'';
-    }
-  }
-  async function importReference(file){
-    if(!file)return;
-    working=true;
-    $q('qBanner').hidden=false;
-    $q('qBannerTitle').textContent='참고 릴스를 분석하고 있습니다';
-    $q('qBannerText').textContent='영상 컷을 나누고, 장면의 내용·글자·대사를 확인합니다.';
-    $q('qSpinner').hidden=false;
-    try{
-      await setReference(file);
-      renderQuick();
-      await window.REEL_ATELIER_DIRECTOR.run();
-      if(!state.analysis) throw Error('영상 분석이 완료되지 않았습니다. 다른 동영상 파일을 사용해주세요.');
-      renderQuick();
-      $q('qNeedsSection').scrollIntoView({behavior:'smooth',block:'start'});
-    }catch(err){
-      console.error(err);
-      $q('qBannerTitle').textContent='분석을 완료하지 못했습니다';
-      $q('qBannerText').textContent=err.message||'다른 MP4 파일을 사용해주세요.';
-    }finally{working=false;renderQuick();}
-  }
-  $q('qChangeReference').addEventListener('click',()=>$q('qReferenceFile').click());
-  $q('qReferenceFile').addEventListener('change',async e=>{const f=e.target.files?.[0];e.target.value='';await importReference(f);});
-  $q('qNeedsList').addEventListener('click',e=>{
-    const upload=e.target.closest('[data-q-upload]');if(upload){
-      activeShot=upload.dataset.qUpload;
-      const scene=state.scenes.find(s=>s.id===activeShot);if(!scene)return;
-      const media=reasonFor(scene).info.media;
-      $q('qShotAsset').accept=media==='image'?'image/*':media==='video'?'video/*':'image/*,video/*';
-      $q('qShotAsset').click();return;
-    }
-    const change=e.target.closest('[data-q-reclassify]');
-    if(change){const target=$q('category-'+change.dataset.qReclassify);if(target)target.hidden=!target.hidden;}
-  });
-  $q('qNeedsList').addEventListener('change',e=>{
-    const sel=e.target.closest('[data-q-type]');if(!sel||!SHOT_TYPES[sel.value])return;
-    const scene=state.scenes.find(s=>s.id===sel.dataset.qType);if(!scene)return;
-    scene.shotTypeManual=sel.value;
-    scene.shotNote=SHOT_TYPES[sel.value].need;
-    renderAll();autosave();scheduled();
-  });
-  $q('qShotAsset').addEventListener('change',async e=>{
-    const file=e.target.files?.[0],id=activeShot;
-    activeShot=null;e.target.value='';
-    if(!file||!id)return;
-    const scene=state.scenes.find(s=>s.id===id);if(!scene)return;
-    const n=state.assets.length;
-    const media=reasonFor(scene).info.media;
-    if(media==='video'&&!file.type.startsWith('video/') || media==='image'&&!file.type.startsWith('image/')){
-      alert('이 컷에 필요한 자료 형식과 다릅니다. 다른 파일을 선택해주세요.');return;
-    }
-    try{
-      await addAssets([file]);
-      const asset=state.assets[n];if(!asset)throw Error('파일을 추가할 수 없습니다.');
-      scene.assetId=asset.id;renderAll();autosave();scheduled();
-    }catch(err){alert('파일 저장 중 오류: '+err.message);}
-  });
-  $q('qBulkAssets').addEventListener('change',async e=>{
-    const files=[...e.target.files];e.target.value='';
-    if(!files.length)return;
-    try{await addAssets(files);await window.REEL_ATELIER_DIRECTOR.autofill();scheduled();}
-    catch(err){$q('qNeedsStatus').textContent='자동 배치 오류: '+err.message;}
-  });
-  $q('qAdvancedToggle').addEventListener('click',()=>{
-    const open=advanced.classList.toggle('is-open');
-    $q('qAdvancedToggle').setAttribute('aria-expanded',String(open));
-    $q('qAdvancedToggle').innerHTML=open?'세부 편집 닫기 <span>⌃</span>':'세부 편집·설정 <span>⌄</span>';
-    if(open)advanced.scrollIntoView({behavior:'smooth',block:'start'});
-  });
-  $q('qTextApply').addEventListener('click',()=>{
-    const command=$q('qTextInput').value.trim();if(!command)return;
-    $('commandInput').value=command;$('applyCommand').click();
-    $q('qTextResponse').textContent=$('commandResult').textContent||'자막 수정 설정을 확인해주세요.';
-    scheduled();
-  });
-  $q('qQuality').addEventListener('change',()=>$('resolution').value=$q('qQuality').value);
-  $q('qMakeReel').addEventListener('click',()=>{
-    if(needs().length){$q('qNeedsSection').scrollIntoView({behavior:'smooth'});return;}
-    $('resolution').value=$q('qQuality').value;
-    $('exportButton').click();
-    scheduled();
-  });
-  const observed=$q('aiDirectorProgress');
-  if(observed)new MutationObserver(scheduled).observe(observed,{subtree:true,childList:true,characterData:true,attributes:true});
-  const exported=$('exportStatus');
-  if(exported)new MutationObserver(scheduled).observe(exported,{subtree:true,childList:true,characterData:true});
-  const originalRenderAll=renderAll;
-  renderAll=function(){const result=originalRenderAll.apply(this,arguments);scheduled();return result;};
-  const originalRenderAnalysis=renderAnalysis;
-  renderAnalysis=function(){const result=originalRenderAnalysis.apply(this,arguments);scheduled();return result;};
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduled();});
-  $q('qQuality').value=$('resolution').value==='1080'?'1080':'720';
-  scheduled();
-  window.REEL_ATELIER_QUICK={render:renderQuick,needs:()=>needs().map(x=>({index:x.index+1,type:reasonFor(x.scene).type})),importReference};
+  refreshBrand();get('v3CommandFeedback').textContent=message;queue();
+ });
+ get('v3Generate').addEventListener('click',async()=>{
+  if(!isReady()||processing||batching)return;
+  refreshBrand();
+  try{
+   const data=await brand.cover();
+   if(coverURL)URL.revokeObjectURL(coverURL);
+   coverURL=URL.createObjectURL(data.blob);
+   const cover=get('v3Cover');cover.href=coverURL;
+   cover.download=data.name||'REEL_ATELIER_COVER.png';cover.hidden=false;
+  }catch(err){get('v3CommandFeedback').textContent='표지 생성 오류: '+err.message+' · 영상 생성은 계속합니다.';}
+  get('resolution').value='1080';
+  get('exportButton').click();queue();
+ });
+ const output=get('exportStatus');
+ if(output)new MutationObserver(queue).observe(output,{childList:true,subtree:true,characterData:true});
+ const progress=get('aiDirectorProgress');
+ if(progress)new MutationObserver(queue).observe(progress,{childList:true,subtree:true,characterData:true});
+ const dlWatcher=get('downloadLink');
+ if(dlWatcher)new MutationObserver(queue).observe(dlWatcher,{attributes:true,attributeFilter:['hidden','href']});
+ const originalRenderAll=renderAll;
+ renderAll=function(){const result=originalRenderAll.apply(this,arguments);queue();return result;};
+ const originalRenderAnalysis=renderAnalysis;
+ renderAnalysis=function(){const result=originalRenderAnalysis.apply(this,arguments);queue();return result;};
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)queue();});
+ queue();
+ window.REEL_ATELIER_QUICK={render,needs:outstanding,importReference};
 })();
