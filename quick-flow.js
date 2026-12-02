@@ -49,7 +49,7 @@
  function outstanding(){return state.analysis?director.getRequests():[];}
  function isReady(){
   return !!state.analysis && outstanding().length===0 &&
-    state.scenes.some(s=>!!assetById(s.assetId));
+    (state.scenes.some(s=>!!assetById(s.assetId)) || state.scenes.every(s=>director.guidedType(s)==='text'));
  }
  function renderCards(requests){
   return requests.map(r=>{
