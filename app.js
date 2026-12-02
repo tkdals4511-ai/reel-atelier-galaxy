@@ -1,4 +1,4 @@
-/* REEL ATELIER GALAXY — v2.1.0
+/* REEL ATELIER GALAXY — v2.3.0
    No backend, no paid API; originals remain in device storage.
    Source contract: index.html, style.css, app.js, sw.js, manifest.webmanifest.
 */
@@ -49,7 +49,7 @@ function ensureAssetLoaded(asset){
   const video=document.createElement('video');video.src=asset.url;video.preload='auto';video.playsInline=true;video.muted=true;video.loop=false;video.addEventListener('loadeddata',drawPreview);asset.element=video;
  }
 }
-function toAsset(record){const a={id:record.id,name:record.name,type:record.type,file:record.file,url:mediaURL(record.file),element:null,sourceNode:null};ensureAssetLoaded(a);return a;}
+function toAsset(record){const a={id:record.id,name:record.name,type:record.type,file:record.file,url:mediaURL(record.file),element:null,sourceNode:null,aiType:record.aiType,aiConfidence:record.aiConfidence,aiBasis:record.aiBasis};ensureAssetLoaded(a);return a;}
 async function loadProject(){
  try{db=await openDatabase();const records=await storeAll('media');state.assets=records.filter(x=>x.id!=='reference'&&x.id!=='music').map(toAsset);
   const ref=records.find(x=>x.id==='reference');if(ref){state.ref=toAsset({...ref,type:'video'});setReferenceUI();}
