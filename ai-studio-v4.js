@@ -37,7 +37,7 @@
  '<p id="v4State" class="v4-progress" role="status" aria-live="polite"></p></div>',
  '<section id="v4Result" class="v4-result" hidden><div class="v4-result-head"><strong>새 릴스 미리보기</strong><small>원본 영상 장면은 사용하지 않습니다.</small></div>',
  '<div id="v4VideoSlot" class="v4-video-slot"></div>',
- '<div class="v4-result-actions"><button id="v4Export" class="v4-main" type="button">릴스 영상 저장하기</button><button id="v4Again" type="button" class="v4-secondary">수정하여 다시 만들기</button></div>',
+ '<div class="v4-result-actions"><button id="v4Export" class="v4-main" type="button">영상 다시 내보내기</button><button id="v4Again" type="button" class="v4-secondary">수정하여 다시 만들기</button></div>',
  '<div id="v4Downloads"></div><a id="v4CoverLink" class="v4-cover-link" download="REEL_ATELIER_COVER.png" hidden>통일된 표지 저장</a>',
  '<p id="v4ExportState" class="v4-progress" role="status" aria-live="polite"></p></section>',
  '<p class="v4-disclosure">현재는 AI 내용 분석 + 새 일러스트·이미지 모션 자동 제작을 지원합니다. 실제 인물이 말하거나 행동하는 사실적 생성 영상에는 외부 영상 생성 모델 연동이 필요합니다.</p>'
@@ -233,6 +233,11 @@
         coverUrl=URL.createObjectURL(cover.blob);$('v4CoverLink').href=coverUrl;$('v4CoverLink').hidden=false;
       }catch(e){console.warn('Cover creation',e);}
     }
+    // A single Generate tap should also start export: no second editor step.
+    // Re-export remains available if the browser encoder rejects the first file.
+    setMsg('새 장면 제작 완료. 영상 파일을 자동으로 인코딩하고 있습니다…');
+    $('resolution').value='1080';$('fps').value='30';$('soundCheck').checked=false;
+    $('exportButton').click();
   }catch(e){console.error('Studio v4',e);setMsg('제작을 완료하지 못했습니다: '+(e.message||'알 수 없는 오류'));}
   finally{try{bitmap?.close?.();}catch(_){}working=false;refreshMake();}
  }
@@ -255,7 +260,13 @@
    render:()=>{},
    needs:()=>[]
  };
- if(state.scenes.some(s=>s.syntheticV4&&assetById(s.assetId))){
-  window.REEL_ATELIER_SYNTH_ENABLED=true;$('v4Result').hidden=false;setMsg('기존 생성 프로젝트를 불러왔습니다.');
+ function restoreLast(){
+  if(state.scenes.some(s=>s.syntheticV4&&assetById(s.assetId))){
+   window.REEL_ATELIER_SYNTH_ENABLED=true;$('v4Result').hidden=false;setMsg('지난번 생성한 릴스 프로젝트를 불러왔습니다.');
+  }
  }
+ // loadProject() in the existing app is async; renderAll runs after it finishes.
+ const underlyingRenderAll=renderAll;
+ renderAll=function(){const result=underlyingRenderAll.apply(this,arguments);restoreLast();return result;};
+ restoreLast();
 })();
