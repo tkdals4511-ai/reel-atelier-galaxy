@@ -88,3 +88,5 @@ body.q-mode .workspace{max-width:760px;padding:25px 17px 80px}
 @media(min-width:900px){body.q-mode .workspace{max-width:900px}.q-studio{max-width:660px}.q-heading h1{font-size:43px}}
 @media(max-width:440px){body.q-mode .workspace{padding:14px 13px 50px}.q-card{padding:17px}.q-heading{margin:14px 2px 24px}.q-spark{font-size:23px}.q-heading h1{font-size:31px}.q-steps span{font-size:10px;padding:10px 3px}.q-card-heading h2{font-size:20px}.q-need-description p{font-size:11px}.q-thumb{width:58px;flex-basis:58px;height:100px}}
 @media(prefers-reduced-motion:reduce){.q-spinner{animation:none}}
+
+.q-change-ref{margin-left:auto;order:3;border:1px solid #52637a;border-radius:8px;padding:7px 9px;background:#253246;color:#f4e1c6;font-weight:700;font-size:11px;white-space:nowrap;cursor:pointer}.q-banner>div{min-width:0;flex:1}.q-banner .q-spinner[hidden]{display:none}
