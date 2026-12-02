@@ -1,0 +1,253 @@
+/* REEL ATELIER v4: hands-off reference-to-new-content reel maker.
+ * No fake photorealistic AI video claims. Uses existing on-device AI to understand
+ * reference; draws ORIGINAL vector scene imagery, optionally compositing an
+ * uploaded person photo. The source video's footage is NEVER copied.
+ * All generated scene files are stored locally and rendered by existing exporter.
+ */
+'use strict';
+(function(){
+ const $=id=>document.getElementById(id);
+ if(!window.REEL_ATELIER_DIRECTOR||!document.querySelector('main.workspace'))return;
+ const director=window.REEL_ATELIER_DIRECTOR;
+ const types=window.REEL_ATELIER_SHOT_TYPES||{};
+ const storeKey='reel-atelier-v4-preferences';
+ const defaults={prompt:'',usePortrait:false,style:'dark'};
+ let prefs=defaults;
+ try{prefs={...defaults,...JSON.parse(localStorage.getItem(storeKey)||'{}')};}catch(_){}
+ const persistPrefs=()=>{try{localStorage.setItem(storeKey,JSON.stringify(prefs));}catch(_){}};
+ const host=document.querySelector('main.workspace');
+ const legacy=document.createElement('div');
+ legacy.id='v4Legacy';legacy.setAttribute('aria-hidden','true');
+ while(host.firstChild)legacy.appendChild(host.firstChild);
+ host.appendChild(legacy);
+ const el=document.createElement('section');el.id='v4App';el.className='v4-app';host.insertBefore(el,legacy);
+ el.innerHTML=[
+ '<div class="v4-heading"><span>REEL ATELIER <i>✦</i> AI CREATOR</span><h1>릴스 하나로<br><em>새로운 릴스 제작.</em></h1><p>예시 내용을 참고해 새로운 이미지와 장면을 구성합니다.</p></div>',
+ '<div class="v4-block"><div class="v4-label"><b>01</b><strong>예시 릴스</strong></div>',
+ '<label class="v4-file">＋ 예시 릴스 업로드<input id="v4Reference" type="file" accept="video/*" hidden></label>',
+ '<p class="v4-file-name" id="v4ReferenceLabel">아직 선택한 영상이 없습니다.</p></div>',
+ '<div class="v4-block"><div class="v4-label"><b>02</b><strong>AI 인물</strong><small>선택사항</small></div>',
+ '<div class="v4-person-options"><label class="v4-person"><input type="radio" name="v4PersonMode" value="auto" checked> 자동 인물 일러스트</label>',
+ '<label class="v4-person"><input type="radio" name="v4PersonMode" value="photo"> 내 사진 사용</label></div>',
+ '<label id="v4PortraitLabel" class="v4-file v4-file-outline" hidden>＋ 얼굴 사진 선택<input id="v4Portrait" type="file" accept="image/*" hidden></label>',
+ '<p class="v4-file-name" id="v4PortraitName" hidden>사진을 선택해 주세요.</p></div>',
+ '<div class="v4-block"><div class="v4-label"><b>03</b><strong>수정 요청</strong><small>선택사항</small></div>',
+ '<textarea id="v4Prompt" rows="3" placeholder="예: 자막은 짧고 전문적으로. 연골 손상과 재활운동의 핵심을 설명해줘."></textarea>',
+ '<button id="v4Make" class="v4-main" type="button">✦ 새로운 릴스 만들기</button>',
+ '<p id="v4State" class="v4-progress" role="status" aria-live="polite"></p></div>',
+ '<section id="v4Result" class="v4-result" hidden><div class="v4-result-head"><strong>새 릴스 미리보기</strong><small>원본 영상 장면은 사용하지 않습니다.</small></div>',
+ '<div id="v4VideoSlot" class="v4-video-slot"></div>',
+ '<div class="v4-result-actions"><button id="v4Export" class="v4-main" type="button">릴스 영상 저장하기</button><button id="v4Again" type="button" class="v4-secondary">수정하여 다시 만들기</button></div>',
+ '<div id="v4Downloads"></div><a id="v4CoverLink" class="v4-cover-link" download="REEL_ATELIER_COVER.png" hidden>통일된 표지 저장</a>',
+ '<p id="v4ExportState" class="v4-progress" role="status" aria-live="polite"></p></section>',
+ '<p class="v4-disclosure">현재는 AI 내용 분석 + 새 일러스트·이미지 모션 자동 제작을 지원합니다. 실제 인물이 말하거나 행동하는 사실적 생성 영상에는 외부 영상 생성 모델 연동이 필요합니다.</p>'
+ ].join('');
+ document.body.classList.add('v4-mode');
+ const preview=document.querySelector('.reelWrap');if(preview)$('v4VideoSlot').appendChild(preview);
+ const download=$('downloadLink');if(download)$('v4Downloads').appendChild(download);
+ const progress=$('exportProgress');if(progress)$('v4Downloads').prepend(progress);
+ const status=$('exportStatus');
+ if(status)new MutationObserver(()=>$('v4ExportState').textContent=status.textContent||'').observe(status,{childList:true,subtree:true,characterData:true});
+ let refFile=null,portraitFile=null,working=false,coverUrl=null,projectGeneration=0;
+ $('v4Prompt').value=prefs.prompt;
+ const setMsg=(s)=>{$('v4State').textContent=s;};
+ function refreshMake(){ $('v4Make').disabled=working;$('v4Make').textContent=working?'AI 제작 중…':'✦ 새로운 릴스 만들기'; }
+ $('v4Reference').addEventListener('change',e=>{refFile=e.target.files?.[0]||null;e.target.value='';$('v4ReferenceLabel').textContent=refFile?refFile.name:'아직 선택한 영상이 없습니다.';});
+ document.querySelectorAll('input[name="v4PersonMode"]').forEach(r=>r.addEventListener('change',()=>{
+  const photo=document.querySelector('input[name="v4PersonMode"]:checked').value==='photo';
+  prefs.usePortrait=photo;persistPrefs();
+  $('v4PortraitLabel').hidden=!photo;$('v4PortraitName').hidden=!photo;
+ }));
+ document.querySelector('input[name="v4PersonMode"][value="'+(prefs.usePortrait?'photo':'auto')+'"]').checked=true;
+ $('v4PortraitLabel').hidden=!prefs.usePortrait;$('v4PortraitName').hidden=!prefs.usePortrait;
+ $('v4Portrait').addEventListener('change',e=>{portraitFile=e.target.files?.[0]||null;e.target.value='';$('v4PortraitName').textContent=portraitFile?portraitFile.name:'사진을 선택해 주세요.';});
+ $('v4Prompt').addEventListener('input',()=>{prefs.prompt=$('v4Prompt').value;persistPrefs();});
+ function clean(s){return String(s||'').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();}
+ function storyboard(scene,i){
+  const type=director.guidedType(scene),ocr=clean(scene.refOCR);
+  const source=ocr||clean(scene.refVision);
+  const custom=clean(prefs.prompt);
+  const suggestions={
+    coaching:'운동 지도와 자세 교정',exercise:'안전한 움직임을 위한 운동',
+    credential:'전문성은 꾸준한 배움에서',achievement:'경험과 실천의 기록',
+    transformation:'꾸준함이 만드는 변화',review:'운동 경험에서 얻는 이야기',
+    introduction:'운동과 건강에 대한 이야기',facility:'운동을 위한 공간',
+    text:'오늘 알아볼 핵심 내용',unknown:'운동과 건강에 대한 이야기'
+  };
+  // Existing OCR text is a reference for meaning, not an instruction to
+  // reproduce another creator's captions verbatim.
+  let title=suggestions[type]||suggestions.unknown;
+  if(custom && /연골|무릎|관절/.test(custom)){
+    const extra=['무릎 건강, 무엇부터 볼까요?','관절 상태를 먼저 이해하세요','운동은 개인 상태에 맞게','통증이 있다면 무리하지 마세요','재활은 평가와 조절이 중요합니다'];
+    title=extra[i%extra.length];
+  }
+  if(custom&&/허리|요통/.test(custom)){
+    const extra=['허리 운동의 기본','움직임은 천천히 확인하세요','통증에 맞는 강도 조절','무리하지 않는 운동 선택'];
+    title=extra[i%extra.length];
+  }
+  return {type,title,reference:source.slice(0,120)};
+ }
+ function drawRound(ctx,x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
+ function text(ctx,content,x,y,size,color,weight='700',max=880){
+  ctx.font=weight+' '+size+'px system-ui, "Noto Sans KR", sans-serif';ctx.fillStyle=color;ctx.textAlign='center';
+  ctx.fillText(content,x,y,max);
+ }
+ function human(ctx,cx,cy,scale,gold){
+  ctx.save();ctx.translate(cx,cy);ctx.scale(scale,scale);
+  ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=gold;ctx.lineWidth=21;
+  ctx.beginPath();ctx.arc(0,-150,53,0,Math.PI*2);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(0,-95);ctx.lineTo(0,135);ctx.moveTo(0,-45);ctx.lineTo(-110,48);
+  ctx.moveTo(0,-45);ctx.lineTo(105,22);ctx.moveTo(0,135);ctx.lineTo(-95,330);
+  ctx.moveTo(0,135);ctx.lineTo(110,325);ctx.stroke();
+  ctx.restore();
+ }
+ function knee(ctx,cx,cy,scale,gold){
+  ctx.save();ctx.translate(cx,cy);ctx.scale(scale,scale);ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.strokeStyle='#dfe8f2';ctx.lineWidth=56;ctx.beginPath();
+  ctx.moveTo(-120,-245);ctx.lineTo(-45,-50);ctx.lineTo(20,85);ctx.lineTo(140,265);ctx.stroke();
+  ctx.strokeStyle=gold;ctx.lineWidth=8;ctx.beginPath();ctx.arc(-8,22,110,-.5*Math.PI,1.6*Math.PI);ctx.stroke();
+  ctx.strokeStyle='#ffcf83';ctx.lineWidth=16;ctx.beginPath();ctx.arc(-8,22,45,.15,3.5);ctx.stroke();ctx.restore();
+ }
+ function diploma(ctx,cx,cy,gold){
+  drawRound(ctx,cx-260,cy-240,520,380,18,'#f5ecdb');
+  ctx.strokeStyle=gold;ctx.lineWidth=9;ctx.strokeRect(cx-230,cy-205,460,315);
+  text(ctx,'CERTIFICATE',cx,cy-125,37,'#233149');
+  for(let i=0;i<4;i++)drawRound(ctx,cx-165,cy-53+i*36,330,6,3,'#ab9b82');
+  ctx.strokeStyle=gold;ctx.lineWidth=8;ctx.beginPath();ctx.arc(cx,cy+114,45,0,Math.PI*2);ctx.stroke();
+ }
+ function graph(ctx,cx,cy,gold){
+  ctx.strokeStyle='#5c748b';ctx.lineWidth=4;
+  for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(cx-330,cy-230+i*105);ctx.lineTo(cx+330,cy-230+i*105);ctx.stroke();}
+  ctx.strokeStyle=gold;ctx.lineWidth=15;ctx.lineJoin='round';ctx.beginPath();
+  ctx.moveTo(cx-285,cy+180);ctx.lineTo(cx-130,cy+120);ctx.lineTo(cx-10,cy+75);ctx.lineTo(cx+130,cy-40);ctx.lineTo(cx+290,cy-195);ctx.stroke();
+ }
+ function centerVisual(ctx,type,cx,cy,gold){
+  if(type==='credential'||type==='achievement')diploma(ctx,cx,cy,gold);
+  else if(type==='transformation'||type==='review')graph(ctx,cx,cy,gold);
+  else if(type==='exercise'||type==='coaching'||type==='introduction')human(ctx,cx,cy,.85,gold);
+  else knee(ctx,cx,cy,.85,gold);
+ }
+ async function photoBitmap(file){
+  if(!file)return null;
+  try{
+    if(window.createImageBitmap)return await createImageBitmap(file);
+    const url=URL.createObjectURL(file);
+    try{const img=new Image();img.src=url;await img.decode();return img;}
+    finally{URL.revokeObjectURL(url);}
+  }catch(e){console.warn('Cannot open portrait',e);return null;}
+ }
+ async function createFrame(spec,index,total,person){
+  const w=900,h=1600,c=document.createElement('canvas');c.width=w;c.height=h;
+  const ctx=c.getContext('2d',{alpha:false});
+  const dark=prefs.style!=='light';
+  const base=ctx.createLinearGradient(0,0,w,h);
+  base.addColorStop(0,dark?'#172c3a':'#e9ece9');
+  base.addColorStop(.55,dark?'#0c1423':'#d9e2e4');
+  base.addColorStop(1,dark?'#11161e':'#dce2df');
+  ctx.fillStyle=base;ctx.fillRect(0,0,w,h);
+  // Layered compositing and simple original vector diagrams.
+  ctx.fillStyle=dark?'rgba(219,188,136,.075)':'rgba(112,85,50,.1)';
+  ctx.beginPath();ctx.arc(850,370,410,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(-80,1200,410,0,Math.PI*2);ctx.fill();
+  const gold=dark?'#dfc28c':'#9b7441',white=dark?'#f5f2e9':'#253347';
+  ctx.strokeStyle=gold;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(88,115);ctx.lineTo(235,115);ctx.stroke();
+  ctx.font='700 27px system-ui';ctx.textAlign='left';ctx.fillStyle=gold;ctx.fillText('REEL ATELIER  /  ORIGINAL',88,165,720);
+  drawRound(ctx,80,260,740,760,32,dark?'#162436':'#f0f3ef');
+  centerVisual(ctx,spec.type,w/2,630,gold);
+  if(person){
+    // The original face photo is inserted as a still image, not animated or
+    // represented as a talking/deepfake video.
+    const pw=person.width||person.naturalWidth,ph=person.height||person.naturalHeight;
+    const size=265,x=w-325,y=770,ratio=Math.max(size/pw,size/ph);
+    ctx.save();ctx.beginPath();ctx.arc(x+size/2,y+size/2,size/2,0,Math.PI*2);ctx.clip();
+    ctx.drawImage(person,x+(size-pw*ratio)/2,y+(size-ph*ratio)/2,pw*ratio,ph*ratio);ctx.restore();
+    ctx.strokeStyle=gold;ctx.lineWidth=11;ctx.beginPath();ctx.arc(x+size/2,y+size/2,size/2,0,Math.PI*2);ctx.stroke();
+  }
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  drawRound(ctx,76,1095,748,225,24,dark?'#101c2b':'#f4f1e9');
+  ctx.font='800 54px system-ui, "Noto Sans KR", sans-serif';ctx.fillStyle=white;
+  const words=spec.title.split(/\s+/),lines=[''];
+  for(const word of words){const current=lines[lines.length-1];const next=(current?current+' ':'')+word;
+    if(ctx.measureText(next).width>660&&current)lines.push(word);else lines[lines.length-1]=next;
+  }
+  lines.slice(0,3).forEach((line,i)=>ctx.fillText(line,w/2,1160+i*70,660));
+  ctx.fillStyle=gold;ctx.fillRect(80,1435,138,5);
+  ctx.font='700 27px system-ui';ctx.fillText('FACTS · MOTION · CLARITY',w/2,1490,720);
+  ctx.font='600 25px system-ui';ctx.fillStyle=white;ctx.fillText(String(index+1).padStart(2,'0')+' / '+String(total).padStart(2,'0'),w-140,1490);
+  const blob=await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(Error('이미지 렌더링 실패')),'image/jpeg',.91));
+  return new File([blob],'original-scene-'+(index+1)+'.jpg',{type:'image/jpeg'});
+ }
+ function resetSynthetic(){
+  // Do not wipe any prior project or user originals: simply replace the
+  // current scene references after a new reference has been analyzed.
+  window.REEL_ATELIER_SYNTH_ENABLED=false;
+ }
+ async function make(){
+  if(working)return;
+  if(!refFile && !state.ref?.file){setMsg('먼저 예시 릴스 영상을 올려주세요.');return;}
+  if(prefs.usePortrait&&!portraitFile){setMsg('내 사진 사용을 선택하셨습니다. 얼굴 사진을 하나 올려주세요.');return;}
+  working=true;refreshMake();$('v4Result').hidden=true;const token=++projectGeneration;
+  let bitmap=null;
+  try{
+    resetSynthetic();
+    prefs.prompt=$('v4Prompt').value;persistPrefs();
+    setMsg('예시 릴스의 구조와 의미를 분석하고 있습니다…');
+    if(refFile)await setReference(refFile);
+    if(!state.analysis)await director.run();
+    if(!state.analysis||!state.scenes.length)throw Error('참고 영상 컷을 분석하지 못했습니다.');
+    // Local, original visual generation is currently the fallback when a real
+    // cloud text-to-video provider has not been connected.
+    bitmap=prefs.usePortrait?await photoBitmap(portraitFile):null;
+    const originalScenes=[...state.scenes],newAssets=[],newScenes=[];
+    for(let i=0;i<originalScenes.length;i++){
+      if(token!==projectGeneration)throw Error('취소된 작업입니다.');
+      const scene=originalScenes[i],brief=storyboard(scene,i);
+      setMsg('새로운 장면 이미지 제작 중 '+(i+1)+' / '+originalScenes.length);
+      const file=await createFrame(brief,i,originalScenes.length,bitmap);
+      const id=uid(),record={id,name:file.name,type:'image',file};
+      await storePut('media',record);
+      const asset=toAsset(record);
+      state.assets.push(asset);newAssets.push(asset);
+      const prepared=newScene({...scene,id:uid(),assetId:id,caption:'',position:'bottom',size:'medium',zoom:'in',transition:'fade',syntheticV4:true,brief});
+      prepared.duration=Math.max(1.7,Math.min(6.0,Number(scene.duration)||2.8));
+      newScenes.push(prepared);
+    }
+    state.scenes=newScenes;state.selected=0;state.position=0;state.analysis=null;
+    window.REEL_ATELIER_SYNTH_ENABLED=true;
+    renderAll();await persist();
+    $('v4Result').hidden=false;
+    setMsg('새 이미지 '+newScenes.length+'컷을 만들었습니다. 미리보기를 확인하고 영상을 저장하세요.');
+    $('v4Result').scrollIntoView({behavior:'smooth',block:'start'});
+    if(window.REEL_ATELIER_BRAND){
+      try{
+        const cover=await window.REEL_ATELIER_BRAND.cover();
+        if(coverUrl)URL.revokeObjectURL(coverUrl);
+        coverUrl=URL.createObjectURL(cover.blob);$('v4CoverLink').href=coverUrl;$('v4CoverLink').hidden=false;
+      }catch(e){console.warn('Cover creation',e);}
+    }
+  }catch(e){console.error('Studio v4',e);setMsg('제작을 완료하지 못했습니다: '+(e.message||'알 수 없는 오류'));}
+  finally{try{bitmap?.close?.();}catch(_){}working=false;refreshMake();}
+ }
+ $('v4Make').addEventListener('click',make);
+ $('v4Again').addEventListener('click',async()=>{
+  // Force original reference re-analysis to avoid using generated scenes as a
+  // new input. Original reference remains stored in IndexedDB.
+  if(refFile){await setReference(refFile);}else if(state.ref?.file){await setReference(state.ref.file);}
+  await make();
+ });
+ $('v4Export').addEventListener('click',()=>{
+  if(!window.REEL_ATELIER_SYNTH_ENABLED){setMsg('먼저 새로운 릴스를 제작해 주세요.');return;}
+  $('resolution').value='1080';$('fps').value='30';$('soundCheck').checked=false;
+  $('exportButton').click();
+ });
+ // Share-target integration: the previous quick-flow code is absent, so accept
+ // files from the incoming Android share handler via this exported method.
+ window.REEL_ATELIER_QUICK={
+   importReference:async file=>{refFile=file;$('v4ReferenceLabel').textContent=file.name;await make();},
+   render:()=>{},
+   needs:()=>[]
+ };
+ if(state.scenes.some(s=>s.syntheticV4&&assetById(s.assetId))){
+  window.REEL_ATELIER_SYNTH_ENABLED=true;$('v4Result').hidden=false;setMsg('기존 생성 프로젝트를 불러왔습니다.');
+ }
+})();
