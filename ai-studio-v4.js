@@ -63,6 +63,12 @@
  $('v4Portrait').addEventListener('change',e=>{portraitFile=e.target.files?.[0]||null;e.target.value='';$('v4PortraitName').textContent=portraitFile?portraitFile.name:'사진을 선택해 주세요.';});
  $('v4Prompt').addEventListener('input',()=>{prefs.prompt=$('v4Prompt').value;persistPrefs();});
  function clean(s){return String(s||'').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();}
+ function inferTopic(){const corpus=[prefs.prompt,state.transcript,...state.scenes.map(s=>[s.refOCR,s.refVision].join(' '))].join(' ').toLowerCase();
+  if(/연골|무릎|관절|cartilage|knee/.test(corpus))return 'knee';
+  if(/허리|요통|디스크|back pain|spine/.test(corpus))return 'back';
+  if(/어깨|회전근개|shoulder/.test(corpus))return 'shoulder';
+  if(/체중|감량|비만|diet|weight loss/.test(corpus))return 'weight';
+  return 'general';}
  function storyboard(scene,i){
   const type=director.guidedType(scene),ocr=clean(scene.refOCR);
   const source=ocr||clean(scene.refVision);
@@ -77,14 +83,16 @@
   // Existing OCR text is a reference for meaning, not an instruction to
   // reproduce another creator's captions verbatim.
   let title=suggestions[type]||suggestions.unknown;
-  if(custom && /연골|무릎|관절/.test(custom)){
+  if(inferTopic()==='knee'){
     const extra=['무릎 건강, 무엇부터 볼까요?','관절 상태를 먼저 이해하세요','운동은 개인 상태에 맞게','통증이 있다면 무리하지 마세요','재활은 평가와 조절이 중요합니다'];
     title=extra[i%extra.length];
   }
-  if(custom&&/허리|요통/.test(custom)){
+  if(inferTopic()==='back'){
     const extra=['허리 운동의 기본','움직임은 천천히 확인하세요','통증에 맞는 강도 조절','무리하지 않는 운동 선택'];
     title=extra[i%extra.length];
   }
+  if(inferTopic()==='shoulder')title=['어깨 건강의 기본','어깨 움직임을 확인해요','동작은 통증 수준에 맞춰','운동 선택은 개인마다 다릅니다'][i%4];
+  if(inferTopic()==='weight')title=['체중 변화의 원리','꾸준한 움직임부터','몸에 맞는 운동 강도','변화를 천천히 기록하세요'][i%4];
   return {type,title,reference:source.slice(0,120)};
  }
  function drawRound(ctx,x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
