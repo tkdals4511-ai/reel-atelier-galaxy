@@ -1,0 +1,121 @@
+/* REEL ATELIER free generative backend adapter — Agnes AI.
+ * Only calls the provider when the owner has supplied a free API key in this
+ * installed browser. The key is never put in source control, a URL, or any
+ * generated file. Third-party model availability/prices are NOT guaranteed.
+ */
+'use strict';
+(function(){
+ const KEY='reel-atelier-local-agnes-credential';
+ const ROOT='https://apihub.agnes-ai.com';
+ const IMAGE_MODEL='agnes-image-2.5-flash';
+ const VIDEO_MODEL='agnes-video-2.5-flash';
+ let secret='';
+ try{secret=localStorage.getItem(KEY)||'';}catch(_){}
+ const clean=s=>String(s||'').trim();
+ function connected(){return secret.length>=12;}
+ function saveKey(value){const next=clean(value);if(next.length<12||next.length>300)throw Error('유효한 무료 Agnes AI API 키를 입력해 주세요.');secret=next;localStorage.setItem(KEY,next);}
+ function disconnect(){secret='';try{localStorage.removeItem(KEY);}catch(_){}}
+ async function request(path,{method='GET',body,timeout=100000}={}){
+   if(!connected())throw Error('무료 AI 엔진이 연결되지 않았습니다.');
+   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),timeout);
+   try{
+     const response=await fetch(ROOT+path,{method,mode:'cors',headers:{'Authorization':'Bearer '+secret,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:abort.signal,cache:'no-store'});
+     let data=null;try{data=await response.json();}catch(_){}
+     if(!response.ok){
+       const error=clean(data?.error?.message||data?.message||data?.error||'HTTP '+response.status);
+       throw Error('AI 서비스 응답 오류 ('+response.status+'): '+error.slice(0,150));
+     }
+     return data;
+   }catch(e){
+     if(e?.name==='AbortError')throw Error('AI 생성 요청이 오래 걸려 중단됐습니다. 무료 모델 대기열 상태를 확인해 주세요.');
+     if(e instanceof TypeError)throw Error('무료 생성 서비스 연결 실패: 인터넷·브라우저 CORS·서비스 상태를 확인해 주세요.');
+     throw e;
+   }finally{clearTimeout(timer);}
+ }
+ function base64Blob(base64,type='image/png'){
+   const stripped=String(base64).replace(/^data:[^,]+,/,'');
+   const raw=atob(stripped);const chunk=8192;const bytes=[];
+   for(let p=0;p<raw.length;p+=chunk){const c=raw.slice(p,p+chunk),arr=new Uint8Array(c.length);for(let i=0;i<c.length;i++)arr[i]=c.charCodeAt(i);bytes.push(arr);}
+   return new Blob(bytes,{type});
+ }
+ async function urlBlob(url,kind){
+   const parsed=new URL(url);
+   if(parsed.protocol!=='https:')throw Error('AI 출력 URL이 안전하지 않습니다.');
+   const response=await fetch(parsed.href,{mode:'cors',credentials:'omit'});
+   if(!response.ok)throw Error('생성한 '+kind+' 파일을 가져오지 못했습니다 ('+response.status+').');
+   const blob=await response.blob();
+   if(blob.size===0||blob.size>110*1024*1024)throw Error('출력 파일이 비어 있거나 너무 큽니다.');
+   return blob;
+ }
+ function outcomeURL(body){
+   const data=body?.data?.[0]||body?.result?.data?.[0]||body?.result||body;
+   const url=data?.url||data?.image_url||data?.video_url||data?.videos?.[0]?.url||body?.output?.[0];
+   return typeof url==='string'?url:'';
+ }
+ function outputFile(blob,i,kind){
+   const ext=kind==='video'?'mp4':'png';
+   const mimetype=kind==='video'?'video/mp4':blob.type&&blob.type.startsWith('image/')?blob.type:'image/png';
+   return new File([blob],'ai-generated-scene-'+(i+1)+'.'+ext,{type:mimetype});
+ }
+ async function image(prompt,index){
+   const result=await request('/v1/images/generations',{method:'POST',body:{
+     model:IMAGE_MODEL,prompt,size:'1024x1536',extra_body:{ratio:'9:16',response_format:'url'}
+   }});
+   const item=result?.data?.[0]||result?.result?.data?.[0]||{};
+   let blob;
+   if(item?.b64_json && item.b64_json.length>100)blob=base64Blob(item.b64_json);
+   else{const url=outcomeURL(result);if(!url)throw Error('이미지 생성 모델이 출력 이미지 주소를 반환하지 않았습니다.');blob=await urlBlob(url,'이미지');}
+   if(!blob.type.startsWith('image/'))throw Error('이미지 생성 결과의 파일 형식이 올바르지 않습니다.');
+   return outputFile(blob,index,'image');
+ }
+ function findVideoID(data){
+   for(const t of [data?.video_id,data?.id,data?.data?.video_id,data?.data?.[0]?.video_id,data?.result?.video_id]){
+     if(typeof t==='string' && /^[\w-]{5,150}$/.test(t))return t;
+   }
+   return '';
+ }
+ async function video(prompt,index,progress){
+   const result=await request('/v1/videos',{method:'POST',timeout:90000,body:{
+     model:VIDEO_MODEL,prompt,mode:'text',seconds:'5',size:'720P',aspect_ratio:'9:16',n:1
+   }});
+   const immediate=outcomeURL(result);
+   if(immediate){const file=outputFile(await urlBlob(immediate,'동영상'),index,'video');return file;}
+   const id=findVideoID(result);
+   if(!id)throw Error('영상 생성 작업 번호가 없어 결과를 확인할 수 없습니다.');
+   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+   // Poll at a conservative interval: free service has shared capacity.
+   for(let n=0;n<35;n++){
+     progress?.('AI 동영상 생성·대기 '+(index+1)+'번 컷 · '+(n+1)+'번째 확인');
+     await wait(8000);
+     const data=await request('/agnesapi?video_id='+encodeURIComponent(id)+'&model_name='+encodeURIComponent(VIDEO_MODEL),{timeout:45000});
+     const status=clean(data?.status||data?.data?.status||data?.result?.status).toLowerCase();
+     const url=outcomeURL(data);
+     if(url)return outputFile(await urlBlob(url,'동영상'),index,'video');
+     if(['failed','error','cancelled','canceled'].includes(status))throw Error('무료 영상 생성이 실패했습니다. 잠시 후 다시 시도할 수 있습니다.');
+   }
+   throw Error('무료 영상 생성이 대기 상태입니다. 이미지로 대체 제작할 수 있습니다.');
+ }
+ function promptFor(spec,context={}){
+   const subject=spec.type==='coaching'?'a professional fitness trainer carefully coaching a client':
+     spec.type==='exercise'?'an athletic trainer demonstrating a safe exercise':
+     spec.type==='credential'?'an elegant academic diploma and certificate on a desk':
+     spec.type==='transformation'?'a clean conceptual fitness progress chart':
+     spec.type==='review'?'an anonymous written feedback card on a stylish neutral table':
+     spec.type==='facility'?'a beautiful bright private training studio interior':
+     spec.type==='achievement'?'a neutral award certificate and professional accomplishment still life':
+     'a tasteful professional fitness education documentary scene';
+   const theme=(context.topic||'wellness education').slice(0,120);
+   const person=context.character==='portrait'?'an adult fitness educator resembling the same uploaded portrait when possible':'a consistent fictional Korean adult professional fitness educator, short dark hair, neutral athletic outfit';
+   return [
+     'Original premium cinematic editorial video still for an Instagram Reel, vertical 9:16, photorealistic documentary aesthetic.',
+     'Scene subject: '+subject+'.','Topic: '+theme+'.','Same visual identity across all scenes: charcoal navy, warm muted gold highlights, soft studio lighting, subtle 35mm lens.',
+     'Character: '+person+'.','Content objective: '+(spec.title||'educational visual')+'.',
+     'No text, no captions, no fake degree names, no fabricated medical labels, no company logos, no watermark.',
+     'For rehabilitation, demonstrate anatomically plausible safe movement without claiming treatment or cure.',
+     'High detail, anatomically coherent people, natural hands, clean background, sophisticated composition.'
+   ].join(' ');
+ }
+ window.REEL_ATELIER_FREE_AI={
+   connected,saveKey,disconnect,image,video,promptFor,modelNames:{image:IMAGE_MODEL,video:VIDEO_MODEL}
+ };
+})();
