@@ -33,8 +33,8 @@ async function receiveSharedMedia(request){
 }
 
 /* Network-first app shell to keep future ChatGPT updates visible; cached offline fallback. */
-const CACHE='reel-atelier-galaxy-v4.3.0';
-const SHELL=['./','./index.html','./style.css','./app.js','./shot-guide.js','./model-router.js','./ai-director.js','./brand-frame.js','./free-ai-provider.js','./ai-studio-v4.js','./ai-studio-v4.css','./share-import.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='reel-atelier-galaxy-v4.4.0';
+const SHELL=['./','./index.html','./style.css','./app.js','./shot-guide.js','./model-router.js','./ai-director.js','./brand-frame.js','./free-ai-provider.js','./production-jobs.js','./ai-studio-v4.js','./ai-studio-v4.css','./share-import.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(names=>Promise.all(names.filter(name=>name.startsWith('reel-atelier-')&&name!==CACHE).map(name=>caches.delete(name)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
@@ -45,4 +45,15 @@ self.addEventListener('fetch',event=>{
   try{const response=await fetch(request);if(response.ok){const cache=await caches.open(CACHE);await cache.put(request,response.clone());}return response;}
   catch(err){const cached=await caches.match(request);if(cached)return cached;if(request.mode==='navigate')return caches.match('./index.html');throw err;}
  })());
+});
+
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  event.waitUntil((async()=>{
+    const url=new URL('./',self.registration.scope).href;
+    const open=await clients.matchAll({type:'window',includeUncontrolled:true});
+    const windowClient=open.find(c=>c.url.startsWith(url));
+    if(windowClient){await windowClient.focus();return;}
+    await clients.openWindow(url);
+  })());
 });
