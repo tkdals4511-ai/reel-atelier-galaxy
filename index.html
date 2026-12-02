@@ -15,7 +15,7 @@
   <div id="app">
     <header class="topbar">
       <div class="brandmark" aria-hidden="true">R<span>·</span></div>
-      <div class="identity"><strong>REEL ATELIER</strong><small>GALAXY CREATOR · V2.2</small></div>
+      <div class="identity"><strong>REEL ATELIER</strong><small>GALAXY CREATOR · V2.3</small></div>
       <button id="installButton" class="headerButton" type="button" title="갤럭시 홈 화면에 설치">앱 설치 <span>↗</span></button>
     </header>
 
@@ -58,9 +58,21 @@
         <div class="sectionTop"><div><p class="eyebrow">02.5 / REFERENCE INTELLIGENCE</p><h2>예시 릴스 분석 리포트</h2></div><span class="smallpill" id="analysisBadge">분석 대기</span></div>
         <div id="analysisSummary" class="analysisSummary"><p>예시 릴스를 올린 후 <b>영상 컷 자동 감지</b> 버튼을 누르세요. 영상의 컷 변화를 추정해 분석합니다.</p></div>
         <div class="toolActions"><button class="btn small outline" id="ocrButton" type="button">화면 자막 OCR 분석</button><button class="btn small outline" id="visionButton" type="button">AI 장면 설명 분석</button><button class="btn small outline" id="asrButton" type="button">AI 음성 전사</button></div>
+        <button class="btn small primary" type="button" id="analyzeShotContent">컷 내용까지 분석하고 맞춤 준비물 추천하기</button>
         <div id="deepAnalysisStatus" class="micro">OCR · AI 장면 설명 · 음성 전사는 무료 모델을 갤럭시에 내려받아 실행합니다. 첫 사용에 인터넷·저장공간이 필요하며 기기 성능에 따라 실패할 수 있습니다.</div>
         <div id="transcriptBox" class="transcriptBox" hidden><label for="transcriptText">예시 릴스의 음성 대본 (직접 수정 가능)</label><textarea id="transcriptText" rows="4" placeholder="참고 릴스에서 말한 내용을 기록하세요."></textarea></div>
-        <h3 class="minorTitle">컷별 맞춤 촬영·업로드 가이드</h3><p class="helptext">예시 화면과 필요한 소재를 컷별로 비교하세요. 자동 추천은 OCR 또는 AI 장면 설명을 실행한 뒤에 가능합니다. 잘못된 추천은 장면 유형에서 직접 바꾸세요.</p><button class="btn small primary" type="button" id="analyzeShotContent">컷 내용까지 분석하고 맞춤 준비물 추천하기</button><p id="shotGuideProgress" class="shot-guide-progress">컷별 준비 상황</p><input id="shotAssetInput" type="file" accept="image/*,video/*" hidden aria-label="선택한 컷의 사진 또는 동영상 업로드"/>
+        <section id="aiDirectorPanel" class="ai-director-panel" aria-label="AI 제작 감독">
+          <div class="director-heading"><div><p class="eyebrow">AI PRODUCTION DIRECTOR</p><h3>AI가 먼저 만들고, 필요한 자료만 요청합니다</h3></div><span id="aiDirectorBadge" class="smallpill">AI 제작 준비</span></div>
+          <p class="helptext">한 번 누르면 영상 내용·화면 글자·음성을 분석합니다. AI가 컷의 의미를 판단하고, 내 소재를 자동으로 배치한 후 부족한 자료만 요청합니다. 무료 모델은 갤럭시에 내려받아 실행하므로 처음에는 인터넷과 여유 저장공간이 필요합니다.</p>
+          <button id="aiDirectorStart" class="btn primary director-main-button" type="button">✦ AI 전체 분석 · 자동 제작 준비</button>
+          <p class="director-progress" id="aiDirectorProgress" aria-live="polite">분석 전입니다. ‘AI 전체 분석 · 자동 제작 준비’를 눌러주세요.</p>
+          <div class="director-batch-bar"><label class="btn outline file-btn">+ 내 소재 한 번에 업로드<input id="directorAssetInput" type="file" accept="image/*,video/*" multiple hidden></label><button id="aiDirectorAutoFill" class="btn outline" type="button">AI로 내 소재 자동 매칭</button></div>
+          <div id="aiDirectorRequests" class="director-requests" aria-live="polite"></div>
+        </section>
+        <h3 class="minorTitle">컷별 맞춤 촬영·업로드 가이드</h3>
+        <p class="helptext">예시 화면과 추천 소재를 1:1로 비교하세요. <b>화면 자막 OCR 분석</b>이나 <b>AI 장면 설명 분석</b>을 하면 장면 유형을 자동 추천합니다. 내용이 불명확하면 장면 종류를 직접 선택하세요.</p>
+        <p id="shotGuideProgress" class="shot-guide-progress">0개 컷에 내 자료 등록됨</p>
+        <input id="shotAssetInput" type="file" accept="image/*,video/*" hidden aria-label="선택한 컷의 사진 또는 동영상 업로드"/>
         <div id="shotChecklist" class="shotChecklist"><p class="micro">컷 분석을 실행하면 자동으로 필요한 촬영 컷 목록을 만듭니다.</p></div>
         <div class="toolActions"><button class="btn small primary" id="autoAssign" type="button">내 소재 자동 배치</button><button class="btn small outline" id="downloadPlan" type="button">촬영 목록 저장</button></div>
       </section>
@@ -120,10 +132,12 @@
         <p class="micro">MP4 오디오 코덱이 Opus인 일부 갤럭시/브라우저 조합에서는 Instagram 업로드가 거절될 수 있습니다. 내보낸 영상의 재생시간·소리·호환성을 반드시 확인하세요. 음악은 직접 사용 권한이 있는 파일만 사용하세요.</p>
       </section>
 
-      <footer><div class="footerbrand">REEL ATELIER</div><p>Built for your Galaxy · No paid API · No computer required</p><p>APP VERSION 2.2.0</p><button id="updateApp" class="linkButton" type="button">앱 코드 업데이트 확인</button> · <button id="clearData" class="linkButton" type="button">내 저장 자료 모두 삭제</button></footer>
+      <footer><div class="footerbrand">REEL ATELIER</div><p>Built for your Galaxy · No paid API · No computer required</p><p>APP VERSION 2.3.0</p><button id="updateApp" class="linkButton" type="button">앱 코드 업데이트 확인</button> · <button id="clearData" class="linkButton" type="button">내 저장 자료 모두 삭제</button></footer>
     </main>
   </div>
   <dialog id="installDialog"><div class="modal"><h3>갤럭시 홈 화면에 설치</h3><p>Chrome에서 이 사이트를 연 다음, 오른쪽 상단 <strong>⋮ 메뉴 → 앱 설치</strong> 또는 <strong>홈 화면에 추가</strong>를 선택하세요.</p><p>앱 설치 후 아이콘을 누르면 주소창 없이 열립니다. 기본 영상 편집 및 저장은 오프라인에서 가능하지만, OCR·AI 모델은 최초 다운로드가 필요합니다.</p><button id="closeInstall" type="button" class="btn primary">확인</button></div></dialog>
-  <script src="./app.js" defer></script><script src="./shot-guide.js" defer></script>
+  <script src="./app.js" defer></script>
+  <script src="./shot-guide.js" defer></script>
+  <script src="./ai-director.js" defer></script>
 </body>
 </html>
