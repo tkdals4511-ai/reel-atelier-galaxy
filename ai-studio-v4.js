@@ -200,6 +200,8 @@
     resetSynthetic();
     prefs.prompt=$('v4Prompt').value;persistPrefs();
     setMsg('예시 릴스의 구조와 의미를 분석하고 있습니다…');
+    // Preserve a recovery snapshot before changing the previously saved project.
+    try{await storePut('meta',{key:'v4-project-backup',scenes:state.scenes.map(x=>({...x})),analysis:state.analysis,selected:state.selected,backedUpAt:new Date().toISOString()});}catch(e){console.warn('Project backup unavailable',e);}
     if(refFile)await setReference(refFile);
     if(!state.analysis)await director.run();
     if(!state.analysis||!state.scenes.length)throw Error('참고 영상 컷을 분석하지 못했습니다.');
