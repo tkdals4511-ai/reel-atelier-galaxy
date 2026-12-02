@@ -1,0 +1,50 @@
+/* v4 AI Creator: only example, character choice, request, generate.
+ * Hides engineering controls without removing existing data or export code.
+ */
+body.v4-mode{background:#0b1019;color:#f8f4ea}
+body.v4-mode .topbar{position:relative;background:#101724;border-bottom:1px solid #283344;padding:13px 20px}
+body.v4-mode .topbar .headerButton,body.v4-mode .status{display:none!important}
+body.v4-mode main.workspace{max-width:720px!important;padding:19px 14px 48px!important;margin:0 auto!important;display:block!important}
+body.v4-mode #v4Legacy{display:none!important}
+body.v4-mode .v4-app{max-width:610px;margin:0 auto;color:#faf5ed;font-family:system-ui,"Noto Sans KR",sans-serif}
+.v4-heading{padding:13px 4px 25px}
+.v4-heading span{font-size:11px;font-weight:750;letter-spacing:.16em;color:#d5b989}
+.v4-heading span i{font-style:normal;padding:0 8px}
+.v4-heading h1{font-size:clamp(30px,6.8vw,43px)!important;font-weight:790;letter-spacing:-.065em;line-height:1.27;margin:16px 0 11px!important}
+.v4-heading h1 em{display:block;font-style:normal;color:#e8c893}
+.v4-heading>p{color:#a3b3c4;font-size:12px;line-height:1.65;margin:0}
+.v4-block{position:relative;background:linear-gradient(155deg,#172231,#111b29);border:1px solid #334358;border-radius:18px;padding:22px;margin:0 0 12px}
+.v4-label{display:flex;align-items:center;gap:12px;margin:0 0 17px}
+.v4-label>b{display:grid;place-items:center;font-size:12px;width:34px;height:34px;border-radius:10px;color:#f3d6a4;background:#302b25;border:1px solid #6a5b44}
+.v4-label>strong{font-size:17px;letter-spacing:-.04em}
+.v4-label>small{margin-left:auto;font-size:11px;color:#95a7b9}
+.v4-file{display:flex;justify-content:center;align-items:center;min-height:53px;padding:14px;cursor:pointer;border-radius:11px;border:0;background:linear-gradient(120deg,#f3d9aa,#c8a071);color:#121d29;font-size:14px;font-weight:790}
+.v4-file-outline{background:#26354a;border:1px solid #536982;color:#f5ead5}
+.v4-file-name{color:#9eafc0;font-size:11px;margin:11px 1px 0;overflow-wrap:anywhere}
+.v4-person-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.v4-person{background:#1b293a;color:#ecedea;border:1px solid #44556a;border-radius:10px;display:flex;align-items:center;gap:6px;padding:12px 9px;line-height:1.4;font-size:12px;cursor:pointer}
+.v4-person:has(input:checked){border-color:#debb84;color:#f8dcb1;background:#272b2c}
+.v4-person input{accent-color:#dabb80}
+.v4-block textarea{width:100%;min-height:85px;background:#0a1421;border:1px solid #536276;border-radius:11px;color:#f9f5ec;resize:vertical;padding:13px;font:13px/1.6 inherit;outline:none}
+.v4-block textarea:focus{border-color:#d9b681}
+.v4-main,.v4-secondary,.v4-cover-link{display:flex;width:100%;justify-content:center;align-items:center;border-radius:11px;font-size:14px;font-weight:780;min-height:52px;padding:12px;margin-top:14px;cursor:pointer}
+.v4-main{border:0;background:linear-gradient(120deg,#f2d7a6,#c3975f);color:#14202c}
+.v4-main:disabled{background:#344052;color:#a6b5c2;cursor:not-allowed}
+.v4-secondary{background:#253446;color:#f4ebdd;border:1px solid #50667c}
+.v4-progress{font-size:12px;color:#c5d1de;line-height:1.7;min-height:0;margin:11px 0 0;overflow-wrap:anywhere}
+.v4-result{background:#151f2d;border:1px solid #37485d;border-radius:18px;padding:21px;margin-top:13px}
+.v4-result-head{display:flex;flex-direction:column;gap:5px;margin-bottom:14px}
+.v4-result-head strong{font-size:17px}
+.v4-result-head small{color:#9bacbd;font-size:11px}
+.v4-video-slot{max-width:290px;margin:0 auto}
+.v4-video-slot .reelWrap{max-width:290px;width:100%}
+.v4-video-slot .phoneFrame{border-radius:20px;border:3px solid #4d6075}
+.v4-video-slot canvas{display:block;max-width:100%;height:auto}
+.v4-result-actions{margin-top:17px}
+.v4-result-actions .v4-secondary{margin-top:9px}
+#v4Downloads{margin:12px 0 0;display:flex;flex-direction:column}
+#v4Downloads progress{height:8px;width:100%;accent-color:#e3be7f}
+#v4Downloads a:not([hidden]),.v4-cover-link:not([hidden]){background:#26364a;border:1px solid #526c85;color:#f7ede0;min-height:48px;border-radius:10px;display:flex;justify-content:center;align-items:center;padding:11px;text-decoration:none;font-size:13px;font-weight:720;width:100%}
+.v4-disclosure{text-align:center;color:#8292a5;font-size:10.5px;line-height:1.7;padding:10px 8px}
+[hidden]{display:none!important}
+@media(max-width:500px){body.v4-mode main.workspace{padding:10px 12px 42px!important}.v4-heading h1{font-size:32px!important}.v4-block{padding:16px;border-radius:14px}.v4-label>strong{font-size:16px}.v4-person{font-size:11px;padding:11px 5px}.v4-result{padding:15px}}
