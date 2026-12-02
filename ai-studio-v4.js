@@ -9,6 +9,7 @@
  const $=id=>document.getElementById(id);
  if(!window.REEL_ATELIER_DIRECTOR||!document.querySelector('main.workspace'))return;
  const director=window.REEL_ATELIER_DIRECTOR;
+ const jobs=window.REEL_ATELIER_JOBS;
  const freeAI=window.REEL_ATELIER_FREE_AI;
  const types=window.REEL_ATELIER_SHOT_TYPES||{};
  const storeKey='reel-atelier-v4-preferences';
@@ -43,12 +44,14 @@
  '<textarea id="v4Prompt" rows="3" placeholder="예: 자막은 짧고 전문적으로. 연골 손상과 재활운동의 핵심을 설명해줘."></textarea>',
  '<button id="v4Make" class="v4-main" type="button">✦ 새로운 릴스 만들기</button>',
  '<p id="v4State" class="v4-progress" role="status" aria-live="polite"></p></div>',
+ '<div id="v4JobPanel" class="v4-job-panel" hidden><div class="v4-job-top"><strong id="v4JobState">제작 중</strong><b id="v4JobPercent">0%</b></div><progress id="v4JobProgress" max="100" value="0"></progress><p id="v4JobStep">제작을 준비하고 있습니다.</p></div>',
  '<section id="v4Result" class="v4-result" hidden><div class="v4-result-head"><strong>새 릴스 미리보기</strong><small>원본 영상 장면은 사용하지 않습니다.</small></div>',
  '<div id="v4VideoSlot" class="v4-video-slot"></div>',
  '<div class="v4-result-actions"><button id="v4Export" class="v4-main" type="button">영상 다시 내보내기</button><button id="v4Again" type="button" class="v4-secondary">수정하여 다시 만들기</button></div>',
  '<div id="v4Downloads"></div><a id="v4CoverLink" class="v4-cover-link" download="REEL_ATELIER_COVER.png" hidden>통일된 표지 저장</a>',
  '<p id="v4ExportState" class="v4-progress" role="status" aria-live="polite"></p></section>',
- '<p class="v4-disclosure">현재는 AI 내용 분석 + 새 일러스트·이미지 모션 자동 제작을 지원합니다. 실제 인물이 말하거나 행동하는 사실적 생성 영상에는 외부 영상 생성 모델 연동이 필요합니다.</p>'
+ '<section class="v4-library"><div class="v4-library-title"><strong>최근 제작한 릴스</strong><span id="v4LibraryCount">0/10</span></div><div id="v4LibraryList">보관된 릴스를 확인합니다.</div><button id="v4AlertEnable" class="v4-alert" type="button">완료 알림 켜기</button><p id="v4NotificationNote" class="v4-file-name">앱이 열려 있을 때 제작 완료 알림을 보냅니다. 앱을 닫으면 기기 내부 작업은 중단될 수 있습니다.</p></section>',
+ '<p class="v4-disclosure">AI 서버에서 수락된 개별 영상 생성은 앱을 닫아도 진행될 수 있습니다. 하지만 휴대폰에서 수행하는 영상 조립·저장은 앱 실행이 필요합니다. 서버 작업 큐·푸시 알림은 아직 연결되지 않았습니다.</p>'
  ].join('');
  document.body.classList.add('v4-mode');
  const preview=document.querySelector('.reelWrap');if(preview)$('v4VideoSlot').appendChild(preview);
@@ -224,16 +227,19 @@
   if(!refFile && !state.ref?.file){setMsg('먼저 예시 릴스 영상을 올려주세요.');return;}
   if(prefs.usePortrait&&!portraitFile){setMsg('내 사진 사용을 선택하셨습니다. 얼굴 사진을 하나 올려주세요.');return;}
   working=true;refreshMake();$('v4Result').hidden=true;const token=++projectGeneration;
+  jobs?.start?.(('AI 릴스 · '+String(prefs.prompt||refFile?.name||state.ref?.name||'새로운 이야기')).slice(0,90));
   let bitmap=null;
   try{
     resetSynthetic();
     prefs.prompt=$('v4Prompt').value;persistPrefs();
     setMsg('예시 릴스의 구조와 의미를 분석하고 있습니다…');
+    jobs?.advance?.('analyze',.12,'참고 릴스의 화면·자막·내용 분석 중');
     // Preserve a recovery snapshot before changing the previously saved project.
     try{await storePut('meta',{key:'v4-project-backup',scenes:state.scenes.map(x=>({...x})),analysis:state.analysis,selected:state.selected,backedUpAt:new Date().toISOString()});}catch(e){console.warn('Project backup unavailable',e);}
     if(refFile)await setReference(refFile);
     if(!state.analysis)await director.run();
     if(!state.analysis||!state.scenes.length)throw Error('참고 영상 컷을 분석하지 못했습니다.');
+    jobs?.advance?.('analyze',1,'영상 분석 완료 · 새로운 장면을 기획합니다.');
     // Local, original visual generation is currently the fallback when a real
     // cloud text-to-video provider has not been connected.
     bitmap=prefs.usePortrait?await photoBitmap(portraitFile):null;
@@ -243,6 +249,7 @@
       if(token!==projectGeneration)throw Error('취소된 작업입니다.');
       const scene=originalScenes[i],brief=storyboard(scene,i);
       setMsg('새로운 장면 이미지 제작 중 '+(i+1)+' / '+originalScenes.length);
+      jobs?.advance?.('artwork',i/originalScenes.length,'AI 장면 '+(i+1)+'/'+originalScenes.length+' 생성 중');
       const aiConnected=!!freeAI?.connected?.();
       let file=null,kind='image',generatedReal=false;
       if(aiConnected){
@@ -276,6 +283,7 @@
       const prepared=newScene({...scene,id:uid(),assetId:id,caption:'',position:'bottom',size:'medium',zoom:kind==='video'?'none':'in',transition:'fade',syntheticV4:true,freeVideoV4:kind==='video',aiVisualV4:generatedReal,brief});
       prepared.duration=kind==='video'?5:Math.max(1.7,Math.min(6.0,Number(scene.duration)||2.8));
       newScenes.push(prepared);
+      jobs?.advance?.('artwork',(i+1)/originalScenes.length,'새 장면 '+(i+1)+'/'+originalScenes.length+'개 준비 완료');
     }
     state.scenes=newScenes;state.selected=0;state.position=0;state.analysis=null;
     window.REEL_ATELIER_SYNTH_ENABLED=true;
@@ -293,9 +301,10 @@
     // A single Generate tap should also start export: no second editor step.
     // Re-export remains available if the browser encoder rejects the first file.
     setMsg(freeAI?.connected?.()?'장면 제작 완료. 실제 생성형 AI 이미지·동영상과 필요시 대체 일러스트를 활용했습니다. 최종 영상을 인코딩하고 있습니다…':'일러스트 기반 동영상을 만들었습니다. 실사 생성형 AI를 사용하려면 상단에서 무료 엔진을 연결하세요.');
+    jobs?.advance?.('encode',0,'새로운 장면을 고화질 영상으로 합성합니다.');
     $('resolution').value='1080';$('fps').value='30';$('soundCheck').checked=false;
     $('exportButton').click();
-  }catch(e){console.error('Studio v4',e);setMsg('제작을 완료하지 못했습니다: '+(e.message||'알 수 없는 오류'));}
+  }catch(e){console.error('Studio v4',e);jobs?.fail?.(e.message||'알 수 없는 오류');setMsg('제작을 완료하지 못했습니다: '+(e.message||'알 수 없는 오류'));}
   finally{try{bitmap?.close?.();}catch(_){}working=false;refreshMake();}
  }
  $('v4Make').addEventListener('click',make);
@@ -307,6 +316,7 @@
  });
  $('v4Export').addEventListener('click',()=>{
   if(!window.REEL_ATELIER_SYNTH_ENABLED){setMsg('먼저 새로운 릴스를 제작해 주세요.');return;}
+  jobs?.start?.('다시 내보낸 릴스');jobs?.advance?.('encode',0,'영상 다시 인코딩 중');
   $('resolution').value='1080';$('fps').value='30';$('soundCheck').checked=false;
   $('exportButton').click();
  });
