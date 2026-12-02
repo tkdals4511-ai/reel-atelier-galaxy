@@ -216,6 +216,8 @@
       await storePut('media',record);
       const asset=toAsset(record);
       state.assets.push(asset);newAssets.push(asset);
+      // Pre-decode generated illustrations so the first video frames do not appear blank.
+      try{await asset.element?.decode?.();}catch(e){console.warn('Scene preview decoding',e);}
       const prepared=newScene({...scene,id:uid(),assetId:id,caption:'',position:'bottom',size:'medium',zoom:'in',transition:'fade',syntheticV4:true,brief});
       prepared.duration=Math.max(1.7,Math.min(6.0,Number(scene.duration)||2.8));
       newScenes.push(prepared);
