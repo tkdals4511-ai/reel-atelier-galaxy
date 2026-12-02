@@ -8,7 +8,7 @@
  const DB='reel-atelier-archive-v1',STORE='reels',CURRENT='reel-atelier-current-job-v1';
  const $=id=>document.getElementById(id);
  const stageRanges={analyze:[2,22],artwork:[22,79],encode:[79,98],save:[98,100]};
- let active=null,archiving=false,latestVideo=null;
+ let active=null,archiving=false,latestVideo=null,monitor=null;
  function id(){return 'reel-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);}
  function loadStatus(){try{return JSON.parse(localStorage.getItem(CURRENT)||'null');}catch(_){return null;}}
  function persist(){try{if(active)localStorage.setItem(CURRENT,JSON.stringify(active));else localStorage.removeItem(CURRENT);}catch(_){}}
@@ -65,9 +65,20 @@
    });
   }).catch(e=>{target.textContent='보관함을 읽을 수 없습니다: '+e.message;});
  }
+ function monitorEncoding(){
+  if(monitor)clearInterval(monitor);
+  monitor=setInterval(()=>{
+   if(!active||active.status!=='working'){clearInterval(monitor);monitor=null;return;}
+   if(active.stage!=='encode')return;
+   const p=$('exportProgress');
+   if(!p)return;
+   const n=Math.max(0,Math.min(100,Number(p.value)||0));
+   if(n>0)advance('encode',n/100,'영상 합성·인코딩 '+Math.round(n)+'%');
+  },450);
+ }
  function start(title){
   active={id:id(),title:String(title||'AI 릴스').slice(0,100),status:'working',stage:'analyze',progress:1,message:'예시 릴스 분석 준비 중',startedAt:Date.now()};
-  latestVideo=null;persist();updateUI();
+  latestVideo=null;persist();updateUI();monitorEncoding();
  }
  function advance(stage,fraction,message){
   if(!active||active.status!=='working')return;
