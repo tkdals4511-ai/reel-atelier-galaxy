@@ -76,14 +76,31 @@
    }
    return '';
  }
+ const PENDING='reel-atelier-server-video-tasks-v1';
+ function taskList(){
+  try{return JSON.parse(localStorage.getItem(PENDING)||'[]').filter(t=>t&&typeof t.id==='string'&&Date.now()-Number(t.startedAt)<48*60*60*1000);}catch(_){return [];}
+ }
+ function taskHash(prompt,index){
+  let value=2166136261;
+  for(const ch of String(index)+'|'+prompt){value^=ch.charCodeAt(0);value=Math.imul(value,16777619);}
+  return (value>>>0).toString(36);
+ }
+ function saveTask(task){const all=taskList().filter(t=>t.hash!==task.hash);all.unshift(task);localStorage.setItem(PENDING,JSON.stringify(all.slice(0,20)));}
+ function forgetTask(id){try{localStorage.setItem(PENDING,JSON.stringify(taskList().filter(t=>t.id!==id)));}catch(_){}}
  async function video(prompt,index,progress){
-   const result=await request('/v1/videos',{method:'POST',timeout:90000,body:{
-     model:VIDEO_MODEL,prompt,mode:'text',seconds:'5',size:'720P',aspect_ratio:'9:16',n:1
-   }});
-   const immediate=outcomeURL(result);
-   if(immediate){const file=outputFile(await urlBlob(immediate,'동영상'),index,'video');return file;}
-   const id=findVideoID(result);
-   if(!id)throw Error('영상 생성 작업 번호가 없어 결과를 확인할 수 없습니다.');
+   const hash=taskHash(prompt,index);
+   const existing=taskList().find(t=>t.hash===hash);
+   let id=existing?.id||'';
+   if(!id){
+     const result=await request('/v1/videos',{method:'POST',timeout:90000,body:{
+       model:VIDEO_MODEL,prompt,mode:'text',seconds:'5',size:'720P',aspect_ratio:'9:16',n:1
+     }});
+     const immediate=outcomeURL(result);
+     if(immediate)return outputFile(await urlBlob(immediate,'동영상'),index,'video');
+     id=findVideoID(result);
+     if(!id)throw Error('영상 생성 작업 번호가 없어 결과를 확인할 수 없습니다.');
+     saveTask({id,hash,index,startedAt:Date.now(),model:VIDEO_MODEL});
+   }else{progress?.('이전에 서버에 접수된 '+(index+1)+'번 컷 영상을 다시 확인합니다.');}
    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    // Poll at a conservative interval: free service has shared capacity.
    for(let n=0;n<35;n++){
@@ -92,8 +109,8 @@
      const data=await request('/agnesapi?video_id='+encodeURIComponent(id)+'&model_name='+encodeURIComponent(VIDEO_MODEL),{timeout:45000});
      const status=clean(data?.status||data?.data?.status||data?.result?.status).toLowerCase();
      const url=outcomeURL(data);
-     if(url)return outputFile(await urlBlob(url,'동영상'),index,'video');
-     if(['failed','error','cancelled','canceled'].includes(status))throw Error('무료 영상 생성이 실패했습니다. 잠시 후 다시 시도할 수 있습니다.');
+     if(url){const file=outputFile(await urlBlob(url,'동영상'),index,'video');forgetTask(id);return file;}
+     if(['failed','error','cancelled','canceled'].includes(status)){forgetTask(id);throw Error('무료 영상 생성이 실패했습니다. 이미지 생성으로 대체할 수 있습니다.');}
    }
    throw Error('무료 영상 생성이 대기 상태입니다. 이미지로 대체 제작할 수 있습니다.');
  }
@@ -118,6 +135,6 @@
    ].join(' ');
  }
  window.REEL_ATELIER_FREE_AI={
-   connected,saveKey,disconnect,image,video,promptFor,modelNames:{image:IMAGE_MODEL,video:VIDEO_MODEL}
+   connected,saveKey,disconnect,image,video,promptFor,pendingTasks:taskList,modelNames:{image:IMAGE_MODEL,video:VIDEO_MODEL}
  };
 })();
