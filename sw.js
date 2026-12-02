@@ -33,7 +33,7 @@ async function receiveSharedMedia(request){
 }
 
 /* Network-first app shell to keep future ChatGPT updates visible; cached offline fallback. */
-const CACHE='reel-atelier-galaxy-v3.1.0';
+const CACHE='reel-atelier-galaxy-v3.2.0';
 const SHELL=['./','./index.html','./style.css','./app.js','./shot-guide.js','./model-router.js','./ai-director.js','./brand-frame.js','./quick-flow.js','./quick-flow.css','./share-import.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(names=>Promise.all(names.filter(name=>name.startsWith('reel-atelier-')&&name!==CACHE).map(name=>caches.delete(name)))).then(()=>self.clients.claim())));
