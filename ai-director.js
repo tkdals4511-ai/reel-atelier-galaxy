@@ -381,6 +381,13 @@
       }
       await step('장면 후반 내용 추가 확인',lastPlan.tasks.secondFrame,
         reviewLaterFrames,()=>state.scenes.some(s=>(s.refVision||'').includes('후반 장면:')||(s.refOCR||'').includes(' / ')));
+      // If most cuts already contain readable on-screen subtitles, spending a
+      // separate heavyweight Whisper pass adds latency without improving the
+      // scene briefs as much. Silent/text-light references still get ASR.
+      if(window.REEL_ATELIER_FAST_MODE && state.scenes.length){
+        const clearlyCaptioned=state.scenes.filter(x=>String(x.refOCR||'').trim().length>=8).length;
+        if(clearlyCaptioned>=Math.ceil(state.scenes.length*.7))lastPlan.tasks.speech=false;
+      }
       await step('영상 대사 인식 · Whisper',lastPlan.tasks.speech&&!state.transcript,
         runSpeechAnalysis,()=>!!state.transcript);
       await releaseVisionMemory();
