@@ -349,6 +349,33 @@
     catch(e){console.warn(name,e);lastSteps.push({name,ok:false,error:e.message});}
     renderRequests();
   }
+  // Fast creator mode: preserve the reference's cut order and use OCR on a few
+  // representative frames. Do not download ~GB of sequential language, vision,
+  // speech and CLIP models on every Galaxy render.
+  async function fastDirector(){
+    if(running)return;
+    if(!state.ref){setProgress('예시 릴스를 먼저 업로드해 주세요.','warning');return;}
+    running=true;const b=byId('aiDirectorStart');b.disabled=true;lastSteps=[];
+    try{
+      if(!state.analysis)await doStep('빠른 컷 분석',analyzeReference,()=>!!state.analysis);
+      if(!state.analysis){setProgress('예시 영상 컷 분석에 실패했습니다.','warning');return;}
+      // Use subtitles only when they exist, and sample a handful of frames.
+      // Avoid expensive models that would hold the UI for minutes on a phone.
+      if(state.scenes.some(s=>!!s.refThumb)&&!state.scenes.some(s=>!!s.refOCR)){
+        await doStep('핵심 자막 샘플 읽기',runOcrAnalysis,()=>state.scenes.some(s=>!!s.refOCR));
+      }
+      // Fast rule-based classification from genuinely observed text. Unknown
+      // scenes remain explicitly unknown instead of fabricating information.
+      for(const scene of state.scenes){
+        const inferred=classifiedFromText(scene);
+        if(inferred&&!scene.aiSemantic)scene.aiSemantic=inferred;
+      }
+      makeCaptions();
+      renderAll();await persist();
+      setProgress('빠른 분석 완료 · '+state.scenes.length+'컷 구성 확인. AI 이미지·영상 제작을 시작할 수 있습니다.','success');
+    }catch(e){console.error('Fast director',e);setProgress('빠른 분석 오류: '+e.message,'warning');}
+    finally{running=false;b.disabled=false;}
+  }
   async function director() {
     if(running)return;
     if(!state.ref){setProgress('예시 릴스 파일을 먼저 올려주세요.','warning');return;}
@@ -438,6 +465,7 @@
     guidedType,
     getStatus:()=>({running,assigning,steps:lastSteps.map(s=>({...s})),plan:lastPlan?{...lastPlan}:null}),
     run:director,
+    runFast:fastDirector,
     autofill:autoFill,
     refresh:()=>{renderRequests();renderAll();}
   };
