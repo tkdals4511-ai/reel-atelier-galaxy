@@ -246,7 +246,7 @@
   working=true;refreshMake();$('v4Result').hidden=true;const token=++projectGeneration;
   const inputRef=refFile||state.ref?.file;
   let checkpoint=readCheckpoint();
-  const resuming=usableCheckpoint(checkpoint,inputRef);
+  const resuming=usableCheckpoint(checkpoint,inputRef) && (!checkpoint.prompt || checkpoint.prompt===$('v4Prompt').value.trim()) && checkpoint.usePortrait===!!prefs.usePortrait;
   if(!resuming)checkpoint=null;
   if(!resuming)jobs?.start?.(('AI 릴스 · '+String(prefs.prompt||refFile?.name||state.ref?.name||'새로운 이야기')).slice(0,90));
   else jobs?.resume?.('중단된 제작의 다음 장면부터 이어갑니다.');
@@ -274,7 +274,7 @@
     const portraitReference=freeAI?.connected?.()&&prefs.usePortrait?await portraitDataURL(portraitFile):null;
     const originalScenes=resuming?checkpoint.sourceScenes.map(x=>newScene(x)):[...state.scenes],newAssets=[],newScenes=[];
     if(!checkpoint){
-      checkpoint={version:1,sourceKey:sourceKey(inputRef),sourceScenes:originalScenes.map(s=>({...s})),analysis:state.analysis,transcript:state.transcript||'',completed:[],stage:'artwork',updatedAt:Date.now()};
+      checkpoint={version:1,prompt:$('v4Prompt').value.trim(),usePortrait:!!prefs.usePortrait,sourceKey:sourceKey(inputRef),sourceScenes:originalScenes.map(s=>({...s})),analysis:state.analysis,transcript:state.transcript||'',completed:[],stage:'artwork',updatedAt:Date.now()};
       if(!writeCheckpoint(checkpoint))throw Error('임시 저장 공간이 부족해 새로고침 후 복구를 보장할 수 없습니다. 저장 공간을 확보해주세요.');
     }
     if(!checkReadyScenes(checkpoint)){
@@ -356,6 +356,7 @@
  }
  $('v4Make').addEventListener('click',make);
  $('v4Again').addEventListener('click',async()=>{
+  clearCheckpoint();
   // Force original reference re-analysis to avoid using generated scenes as a
   // new input. Original reference remains stored in IndexedDB.
   if(refFile){await setReference(refFile);}else if(state.ref?.file){await setReference(state.ref.file);}
@@ -383,11 +384,12 @@
  const underlyingRenderAll=renderAll;
  renderAll=function(){const result=underlyingRenderAll.apply(this,arguments);restoreLast();return result;};
  restoreLast();
- function recoverOnOpen(){
+ document.addEventListener('reel-atelier-export-archived',clearCheckpoint);
+  function recoverOnOpen(){
    const cp=readCheckpoint();
    if(!cp)return;
    const ref=state.ref?.file;
-   if(!usableCheckpoint(cp,ref))return;
+   if(!usableCheckpoint(cp,ref) || (cp.prompt && cp.prompt!==$('v4Prompt').value.trim()) || cp.usePortrait!==!!prefs.usePortrait)return;
    if(cp.stage==='encode'&&state.scenes.some(x=>x.syntheticV4&&assetById(x.assetId))){
      $('v4Result').hidden=false;
      setMsg('이전 영상의 장면 제작은 끝났습니다. 아래 영상 다시 내보내기를 누르면 저장을 마칩니다.');
