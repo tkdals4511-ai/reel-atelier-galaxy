@@ -12,6 +12,23 @@
  const jobs=window.REEL_ATELIER_JOBS;
  const freeAI=window.REEL_ATELIER_FREE_AI;
  const types=window.REEL_ATELIER_SHOT_TYPES||{};
+ const CHECKPOINT='reel-atelier-v46-checkpoint';
+ function readCheckpoint(){
+   try{const data=JSON.parse(localStorage.getItem(CHECKPOINT)||'null');return data?.version===1&&Array.isArray(data.sourceScenes)&&Array.isArray(data.completed)?data:null;}
+   catch(_){return null;}
+ }
+ function writeCheckpoint(value){
+   try{localStorage.setItem(CHECKPOINT,JSON.stringify(value));return true;}
+   catch(e){console.warn('영상 중간 저장 불가',e);return false;}
+ }
+ function clearCheckpoint(){try{localStorage.removeItem(CHECKPOINT);}catch(_){}}
+ function sourceKey(file){return file?[file.name,file.size,file.lastModified||0].join('|'):'';}
+ function usableCheckpoint(cp,source){
+   return !!(cp&&source&&cp.sourceKey===sourceKey(source)&&cp.sourceScenes.length>0&&cp.stage!=='done');
+ }
+ function checkReadyScenes(cp){
+   return cp.completed.every(x=>x&&state.assets.some(a=>a.id===x.assetId));
+ }
  const storeKey='reel-atelier-v4-preferences';
  const defaults={prompt:'',usePortrait:false,style:'dark'};
  let prefs=defaults;
@@ -227,7 +244,12 @@
   if(!refFile && !state.ref?.file){setMsg('먼저 예시 릴스 영상을 올려주세요.');return;}
   if(prefs.usePortrait&&!portraitFile){setMsg('내 사진 사용을 선택하셨습니다. 얼굴 사진을 하나 올려주세요.');return;}
   working=true;refreshMake();$('v4Result').hidden=true;const token=++projectGeneration;
-  jobs?.start?.(('AI 릴스 · '+String(prefs.prompt||refFile?.name||state.ref?.name||'새로운 이야기')).slice(0,90));
+  const inputRef=refFile||state.ref?.file;
+  let checkpoint=readCheckpoint();
+  const resuming=usableCheckpoint(checkpoint,inputRef);
+  if(!resuming)checkpoint=null;
+  if(!resuming)jobs?.start?.(('AI 릴스 · '+String(prefs.prompt||refFile?.name||state.ref?.name||'새로운 이야기')).slice(0,90));
+  else jobs?.resume?.('중단된 제작의 다음 장면부터 이어갑니다.');
   let bitmap=null;
   try{
     resetSynthetic();
@@ -236,18 +258,38 @@
     jobs?.advance?.('analyze',.12,'참고 릴스의 화면·자막·내용 분석 중');
     // Preserve a recovery snapshot before changing the previously saved project.
     try{await storePut('meta',{key:'v4-project-backup',scenes:state.scenes.map(x=>({...x})),analysis:state.analysis,selected:state.selected,backedUpAt:new Date().toISOString()});}catch(e){console.warn('Project backup unavailable',e);}
-    if(refFile)await setReference(refFile);
-    if(!state.analysis)await director.run();
+    if(resuming){
+      state.scenes=checkpoint.sourceScenes.map(x=>newScene(x));
+      state.analysis=checkpoint.analysis;
+      state.transcript=checkpoint.transcript||'';
+    }else{
+      if(refFile)await setReference(refFile);
+      if(!state.analysis)await director.run();
+    }
     if(!state.analysis||!state.scenes.length)throw Error('참고 영상 컷을 분석하지 못했습니다.');
     jobs?.advance?.('analyze',1,'영상 분석 완료 · 새로운 장면을 기획합니다.');
     // Local, original visual generation is currently the fallback when a real
     // cloud text-to-video provider has not been connected.
     bitmap=prefs.usePortrait?await photoBitmap(portraitFile):null;
     const portraitReference=freeAI?.connected?.()&&prefs.usePortrait?await portraitDataURL(portraitFile):null;
-    const originalScenes=[...state.scenes],newAssets=[],newScenes=[];
+    const originalScenes=resuming?checkpoint.sourceScenes.map(x=>newScene(x)):[...state.scenes],newAssets=[],newScenes=[];
+    if(!checkpoint){
+      checkpoint={version:1,sourceKey:sourceKey(inputRef),sourceScenes:originalScenes.map(s=>({...s})),analysis:state.analysis,transcript:state.transcript||'',completed:[],stage:'artwork',updatedAt:Date.now()};
+      if(!writeCheckpoint(checkpoint))throw Error('임시 저장 공간이 부족해 새로고침 후 복구를 보장할 수 없습니다. 저장 공간을 확보해주세요.');
+    }
+    if(!checkReadyScenes(checkpoint)){
+      checkpoint.completed=checkpoint.completed.filter(x=>state.assets.some(a=>a.id===x.assetId));
+      writeCheckpoint(checkpoint);
+    }
     for(let i=0;i<originalScenes.length;i++){
       if(token!==projectGeneration)throw Error('취소된 작업입니다.');
       const scene=originalScenes[i],brief=storyboard(scene,i);
+      const already=checkpoint.completed.find(x=>x.index===i&&state.assets.some(a=>a.id===x.assetId));
+      if(already){
+        newScenes.push(newScene(already.scene));
+        jobs?.advance?.('artwork',(i+1)/originalScenes.length,'저장된 '+(i+1)+'번 장면 복구 완료');
+        continue;
+      }
       setMsg('새로운 장면 이미지 제작 중 '+(i+1)+' / '+originalScenes.length);
       jobs?.advance?.('artwork',i/originalScenes.length,'AI 장면 '+(i+1)+'/'+originalScenes.length+' 생성 중');
       const aiConnected=!!freeAI?.connected?.();
@@ -283,9 +325,14 @@
       const prepared=newScene({...scene,id:uid(),assetId:id,caption:'',position:'bottom',size:'medium',zoom:kind==='video'?'none':'in',transition:'fade',syntheticV4:true,freeVideoV4:kind==='video',aiVisualV4:generatedReal,brief});
       prepared.duration=kind==='video'?5:Math.max(1.7,Math.min(6.0,Number(scene.duration)||2.8));
       newScenes.push(prepared);
+      checkpoint.completed=checkpoint.completed.filter(x=>x.index!==i);
+      checkpoint.completed.push({index:i,assetId:id,scene:{...prepared}});
+      checkpoint.updatedAt=Date.now();
+      if(!writeCheckpoint(checkpoint))throw Error('새 장면 임시 저장에 실패했습니다. 저장 공간을 확인해주세요.');
       jobs?.advance?.('artwork',(i+1)/originalScenes.length,'새 장면 '+(i+1)+'/'+originalScenes.length+'개 준비 완료');
     }
     state.scenes=newScenes;state.selected=0;state.position=0;state.analysis=null;
+    checkpoint.stage='encode';checkpoint.updatedAt=Date.now();writeCheckpoint(checkpoint);
     window.REEL_ATELIER_SYNTH_ENABLED=true;
     renderAll();await persist();
     $('v4Result').hidden=false;
@@ -336,4 +383,25 @@
  const underlyingRenderAll=renderAll;
  renderAll=function(){const result=underlyingRenderAll.apply(this,arguments);restoreLast();return result;};
  restoreLast();
+ function recoverOnOpen(){
+   const cp=readCheckpoint();
+   if(!cp)return;
+   const ref=state.ref?.file;
+   if(!usableCheckpoint(cp,ref))return;
+   if(cp.stage==='encode'&&state.scenes.some(x=>x.syntheticV4&&assetById(x.assetId))){
+     $('v4Result').hidden=false;
+     setMsg('이전 영상의 장면 제작은 끝났습니다. 아래 영상 다시 내보내기를 누르면 저장을 마칩니다.');
+     return;
+   }
+   setMsg('이전 제작에서 '+cp.completed.length+'/'+cp.sourceScenes.length+'개 컷이 저장됐습니다. 다음 컷부터 자동으로 이어서 만듭니다.');
+   setTimeout(()=>{if(!working&&state.ref?.file)make().catch(console.error);},450);
+ }
+ // The underlying project loader runs asynchronously; attach after its render.
+ const afterLoadRender=renderAll;
+ let resumeChecked=false;
+ renderAll=function(){const out=afterLoadRender.apply(this,arguments);
+   if(!resumeChecked&&state.ref?.file){resumeChecked=true;queueMicrotask(recoverOnOpen);}
+   return out;
+ };
+ if(state.ref?.file)queueMicrotask(recoverOnOpen);
 })();
