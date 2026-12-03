@@ -102,7 +102,7 @@
  }));
  document.querySelector('input[name="v4PersonMode"][value="'+(prefs.usePortrait?'photo':'auto')+'"]').checked=true;
  $('v4PortraitLabel').hidden=!prefs.usePortrait;$('v4PortraitName').hidden=!prefs.usePortrait;
- $('v4Portrait').addEventListener('change',e=>{portraitFile=e.target.files?.[0]||null;e.target.value='';$('v4PortraitName').textContent=portraitFile?portraitFile.name:'사진을 선택해 주세요.';});
+ $('v4Portrait').addEventListener('change',async e=>{portraitFile=e.target.files?.[0]||null;e.target.value='';$('v4PortraitName').textContent=portraitFile?portraitFile.name:'사진을 선택해 주세요.';if(portraitFile){try{await storePut('media',{id:'v4-portrait',name:portraitFile.name,type:'image',file:portraitFile});}catch(err){console.warn('인물 사진 보관 실패',err);$('v4PortraitName').textContent='사진 저장 실패 · 다시 실행하면 사진을 재선택해야 합니다.';}}});
  $('v4Prompt').addEventListener('input',()=>{prefs.prompt=$('v4Prompt').value;persistPrefs();});
  function clean(s){return String(s||'').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();}
  function inferTopic(){const corpus=[prefs.prompt,state.transcript,...state.scenes.map(s=>[s.refOCR,s.refVision].join(' '))].join(' ').toLowerCase();
@@ -386,6 +386,7 @@
  restoreLast();
  document.addEventListener('reel-atelier-export-archived',clearCheckpoint);
   function recoverOnOpen(){
+   if(!portraitFile){const saved=state.assets.find(a=>a.id==='v4-portrait');if(saved?.file){portraitFile=saved.file;$('v4PortraitName').textContent='✓ 저장된 인물 사진: '+saved.name;}}
    const cp=readCheckpoint();
    if(!cp)return;
    const ref=state.ref?.file;
