@@ -80,7 +80,15 @@
   active={id:id(),title:String(title||'AI 릴스').slice(0,100),status:'working',stage:'analyze',progress:1,message:'예시 릴스 분석 준비 중',startedAt:Date.now()};
   latestVideo=null;persist();updateUI();monitorEncoding();
  }
- function advance(stage,fraction,message){
+ function resume(message){
+  if(!active){start('복구된 AI 릴스');return;}
+  active.status='working';
+  active.message=message||'저장된 장면부터 제작을 이어갑니다.';
+  // Never reset previously measured progress to zero.
+  active.progress=Math.max(1,Math.min(98,Number(active.progress)||1));
+  persist();updateUI();monitorEncoding();
+ }
+  function advance(stage,fraction,message){
   if(!active||active.status!=='working')return;
   const range=stageRanges[stage]||stageRanges.analyze;
   const f=Math.max(0,Math.min(1,Number(fraction)||0));
@@ -182,7 +190,7 @@
   active=old;persist();updateUI();visibleArchive();
  }
  window.REEL_ATELIER_JOBS={
-  start,advance,fail,finish:captureDownload,enableNotifications,refresh:visibleArchive,
+  start,resume,advance,fail,finish:captureDownload,enableNotifications,refresh:visibleArchive,
   get:()=>active?{...active}:null
  };
  document.addEventListener('DOMContentLoaded',()=>{bindLibrary();attachExporter();restore();},{once:true});
