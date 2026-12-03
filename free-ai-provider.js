@@ -87,7 +87,7 @@
  }
  function saveTask(task){const all=taskList().filter(t=>t.hash!==task.hash);all.unshift(task);localStorage.setItem(PENDING,JSON.stringify(all.slice(0,20)));}
  function forgetTask(id){try{localStorage.setItem(PENDING,JSON.stringify(taskList().filter(t=>t.id!==id)));}catch(_){}}
- async function video(prompt,index,progress){
+ async function video(prompt,index,progress,options={}){
    const hash=taskHash(prompt,index);
    const existing=taskList().find(t=>t.hash===hash);
    let id=existing?.id||'';
@@ -103,16 +103,16 @@
    }else{progress?.('이전에 서버에 접수된 '+(index+1)+'번 컷 영상을 다시 확인합니다.');}
    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    // Poll at a conservative interval: free service has shared capacity.
-   for(let n=0;n<35;n++){
+   for(let n=0;n<Math.max(1,Math.min(35,Number(options.maxPolls)||35));n++){
      progress?.('AI 동영상 생성·대기 '+(index+1)+'번 컷 · '+(n+1)+'번째 확인');
-     await wait(8000);
+     await wait(6000);
      const data=await request('/agnesapi?video_id='+encodeURIComponent(id)+'&model_name='+encodeURIComponent(VIDEO_MODEL),{timeout:45000});
      const status=clean(data?.status||data?.data?.status||data?.result?.status).toLowerCase();
      const url=outcomeURL(data);
      if(url){const file=outputFile(await urlBlob(url,'동영상'),index,'video');forgetTask(id);return file;}
      if(['failed','error','cancelled','canceled'].includes(status)){forgetTask(id);throw Error('무료 영상 생성이 실패했습니다. 이미지 생성으로 대체할 수 있습니다.');}
    }
-   throw Error('무료 영상 생성이 대기 상태입니다. 이미지로 대체 제작할 수 있습니다.');
+   throw Error('AI 영상 생성이 서버에서 아직 진행 중입니다. 재접속 시 재확인하며 지금은 이미지로 편집을 이어갑니다.');
  }
  function promptFor(spec,context={}){
    const subject=spec.type==='coaching'?'a professional fitness trainer carefully coaching a client':
