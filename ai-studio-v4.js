@@ -266,7 +266,7 @@
       if(refFile)await setReference(refFile);
       if(!state.analysis){
         window.REEL_ATELIER_FAST_MODE=true;
-        try{await director.run();}
+        try{await (director.runFast?director.runFast():director.run());}
         finally{window.REEL_ATELIER_FAST_MODE=false;}
       }
     }
