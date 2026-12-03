@@ -281,6 +281,44 @@
       checkpoint.completed=checkpoint.completed.filter(x=>state.assets.some(a=>a.id===x.assetId));
       writeCheckpoint(checkpoint);
     }
+    // Two independent AI requests run concurrently. Every finished output
+    // is still committed one by one to preserve crash/reload recovery.
+    const jobsMap=new Map();
+    const connected=!!freeAI?.connected?.();
+    let videoReserved=false;
+    async function generateVisual(index){
+      const scene=originalScenes[index],brief=storyboard(scene,index);
+      const existing=checkpoint.completed.find(x=>x.index===index&&state.assets.some(a=>a.id===x.assetId));
+      if(existing)return null;
+      if(!connected)return null;
+      const topic=[prefs.prompt,brief.reference,state.transcript].filter(Boolean).join(' ').slice(0,200);
+      const prompt=freeAI.promptFor(brief,{topic,character:prefs.usePortrait?'portrait':'auto'});
+      const motion=['coaching','exercise','introduction'].includes(brief.type);
+      let file=null,kind='image';
+      if(motion && !prefs.usePortrait && !videoReserved){
+        videoReserved=true;
+        try{
+          file=await freeAI.video(prompt,index,txt=>console.info('AI video progress',txt),{maxPolls:5});
+          kind='video';
+        }catch(error){console.warn('Video time limit / provider fallback:',error.message);}
+      }
+      if(!file){
+        try{file=await freeAI.image(prompt,index,{referenceDataURL:portraitReference});kind='image';}
+        catch(error){console.warn('AI image fallback:',error.message);}
+      }
+      return file?{file,kind,generatedReal:true}:null;
+    }
+    function queueVisual(index){
+      if(index>=originalScenes.length||jobsMap.has(index))return;
+      // Each task retains its own index, even when requests finish out of order.
+      jobsMap.set(index,generateVisual(index));
+    }
+    // Start the first two unsaved scenes as soon as the storyboard is ready.
+    if(connected){
+      for(let i=0;i<originalScenes.length&&jobsMap.size<2;i++){
+        if(!checkpoint.completed.some(x=>x.index===i&&state.assets.some(a=>a.id===x.assetId)))queueVisual(i);
+      }
+    }
     for(let i=0;i<originalScenes.length;i++){
       if(token!==projectGeneration)throw Error('취소된 작업입니다.');
       const scene=originalScenes[i],brief=storyboard(scene,i);
@@ -292,27 +330,14 @@
       }
       setMsg('새로운 장면 이미지 제작 중 '+(i+1)+' / '+originalScenes.length);
       jobs?.advance?.('artwork',i/originalScenes.length,'AI 장면 '+(i+1)+'/'+originalScenes.length+' 생성 중');
-      const aiConnected=!!freeAI?.connected?.();
-      let file=null,kind='image',generatedReal=false;
-      if(aiConnected){
-        const topic=[prefs.prompt,brief.reference,state.transcript].filter(Boolean).join(' ').slice(0,200);
-        const aiPrompt=freeAI.promptFor(brief,{topic,character:prefs.usePortrait?'portrait':'auto'});
-        // Up to two action shots use actual video generation. All remaining scenes
-        // use generated photographic stills with slow camera motion.
-        const motionScene=['coaching','exercise','introduction'].includes(brief.type);
-        const motionCount=newScenes.filter(s=>s.freeVideoV4).length;
-        if(motionScene && motionCount<2 && !prefs.usePortrait){
-          try{
-            setMsg('무료 AI가 실제 움직이는 장면을 생성하고 있습니다 · '+(i+1)+'/'+originalScenes.length);
-            file=await freeAI.video(aiPrompt,i,setMsg);
-            kind='video';generatedReal=true;
-          }catch(error){console.warn('Free video provider unavailable',error);setMsg('동영상 생성 제한: '+error.message+' · 생성형 이미지로 대체합니다.');}
-        }
-        if(!file){
-          try{
-            setMsg('무료 AI가 실사 이미지 제작 중 · '+(i+1)+'/'+originalScenes.length);
-            file=await freeAI.image(aiPrompt,i,{referenceDataURL:portraitReference});generatedReal=true;
-          }catch(error){console.warn('Free image provider unavailable',error);setMsg('이미지 생성 제한: '+error.message+' · 내부 일러스트로 대체합니다.');}
+      const prefetched=jobsMap.get(i);
+      let result=prefetched?await prefetched:await generateVisual(i);
+      let file=result?.file||null,kind=result?.kind||'image',generatedReal=!!result?.generatedReal;
+      jobsMap.delete(i);
+      // Launch the next unprocessed shot while we save/render the current one.
+      if(connected){
+        for(let next=i+1;next<originalScenes.length&&jobsMap.size<2;next++){
+          if(!checkpoint.completed.some(x=>x.index===next&&state.assets.some(a=>a.id===x.assetId)))queueVisual(next);
         }
       }
       if(!file)file=await createFrame(brief,i,originalScenes.length,bitmap);
