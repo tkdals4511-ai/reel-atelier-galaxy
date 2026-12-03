@@ -264,7 +264,11 @@
       state.transcript=checkpoint.transcript||'';
     }else{
       if(refFile)await setReference(refFile);
-      if(!state.analysis)await director.run();
+      if(!state.analysis){
+        window.REEL_ATELIER_FAST_MODE=true;
+        try{await director.run();}
+        finally{window.REEL_ATELIER_FAST_MODE=false;}
+      }
     }
     if(!state.analysis||!state.scenes.length)throw Error('참고 영상 컷을 분석하지 못했습니다.');
     jobs?.advance?.('analyze',1,'영상 분석 완료 · 새로운 장면을 기획합니다.');
@@ -374,7 +378,7 @@
     // Re-export remains available if the browser encoder rejects the first file.
     setMsg(freeAI?.connected?.()?'장면 제작 완료. 실제 생성형 AI 이미지·동영상과 필요시 대체 일러스트를 활용했습니다. 최종 영상을 인코딩하고 있습니다…':'일러스트 기반 동영상을 만들었습니다. 실사 생성형 AI를 사용하려면 상단에서 무료 엔진을 연결하세요.');
     jobs?.advance?.('encode',0,'새로운 장면을 고화질 영상으로 합성합니다.');
-    $('resolution').value='1080';$('fps').value='30';$('soundCheck').checked=false;
+    $('resolution').value='1080';$('fps').value='24';$('soundCheck').checked=false;
     $('exportButton').click();
   }catch(e){console.error('Studio v4',e);jobs?.fail?.(e.message||'알 수 없는 오류');setMsg('제작을 완료하지 못했습니다: '+(e.message||'알 수 없는 오류'));}
   finally{try{bitmap?.close?.();}catch(_){}working=false;refreshMake();}
@@ -390,7 +394,7 @@
  $('v4Export').addEventListener('click',()=>{
   if(!window.REEL_ATELIER_SYNTH_ENABLED){setMsg('먼저 새로운 릴스를 제작해 주세요.');return;}
   jobs?.start?.('다시 내보낸 릴스');jobs?.advance?.('encode',0,'영상 다시 인코딩 중');
-  $('resolution').value='1080';$('fps').value='30';$('soundCheck').checked=false;
+  $('resolution').value='1080';$('fps').value='24';$('soundCheck').checked=false;
   $('exportButton').click();
  });
  // Share-target integration: the previous quick-flow code is absent, so accept
