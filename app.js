@@ -204,7 +204,7 @@ async function analyzeReference(){
   if(video.readyState<1)await once(video,'loadedmetadata',16000);
   const len=clamp(video.duration||0,0,180);if(len<.25)throw Error('동영상 길이를 확인할 수 없습니다. 다른 MP4로 시도하세요.');
   const canvas=document.createElement('canvas');canvas.width=64;canvas.height=112;const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  const step=clamp(len/260,.20,.50),samples=[];let prev=null;
+  const step=window.REEL_ATELIER_FAST_MODE?clamp(len/42,.45,1.15):clamp(len/260,.20,.50),samples=[];let prev=null;
   for(let t=0;t<len-.04;t+=step){
    await seekTo(video,t);ctx.drawImage(video,0,0,64,112);const pix=ctx.getImageData(0,0,64,112).data;
    let diff=0,energy=0;const gray=new Uint8Array(64*112);
@@ -222,7 +222,8 @@ async function analyzeReference(){
   }
   let cuts=[0,...cutEntries.sort((a,b)=>a.t-b.t).map(v=>v.t)];
   // Limit to 30: keep strongest boundaries when there are too many.
-  if(cuts.length>30){const keep=new Set(cutEntries.sort((a,b)=>b.score-a.score).slice(0,29).map(v=>v.t));cuts=[0,...[...keep].sort((a,b)=>a-b)];}
+  const maxCuts=window.REEL_ATELIER_FAST_MODE?13:30;
+  if(cuts.length>maxCuts){const keep=new Set(cutEntries.sort((a,b)=>b.score-a.score).slice(0,maxCuts-1).map(v=>v.t));cuts=[0,...[...keep].sort((a,b)=>a-b)];}
   if(cuts.length===1&&len>30){for(let t=30;t<len;t+=30)cuts.push(t);}
   const result=[];for(let i=0;i<cuts.length;i++){
    const start=cuts[i],end=(i+1<cuts.length?cuts[i+1]:len),length=end-start;if(length<.25)continue;
@@ -361,10 +362,12 @@ async function runOcrAnalysis(){
   if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js');
   if(!ocrWorker)ocrWorker=await Tesseract.createWorker(['kor','eng'],1,{logger:()=>{}});
   if(video.readyState<1)await once(video,'loadedmetadata',12000);
-  for(let i=0;i<state.scenes.length;i++){
-   const s=state.scenes[i];await refVideoFrame(video,canvas,s,420);
+  const maximum=window.REEL_ATELIER_FAST_MODE?Math.min(5,state.scenes.length):state.scenes.length;
+  const selected=window.REEL_ATELIER_FAST_MODE?Array.from(new Set(Array.from({length:maximum},(_,k)=>Math.floor((k+.5)*state.scenes.length/maximum)))):state.scenes.map((_,k)=>k);
+  for(const i of selected){
+   const s=state.scenes[i];await refVideoFrame(video,canvas,s,window.REEL_ATELIER_FAST_MODE?320:420);
    const result=await ocrWorker.recognize(canvas);s.refOCR=String(result.data.text||'').replace(/\s+/g,' ').trim().slice(0,320);
-   deepStatus(`참고 화면 문자 분석 ${i+1}/${state.scenes.length} · ${s.refOCR||'읽힌 문구 없음'}`);
+   deepStatus(`참고 화면 문자 분석 ${selected.indexOf(i)+1}/${selected.length} · ${s.refOCR||'읽힌 문구 없음'}`);
    renderEditor();
   }
   renderAll();await persist();deepStatus('OCR 완료 · 참고 릴스의 화면 문구를 각 장면에 기록했습니다. 글꼴·효과는 별도 수동 편집이 필요합니다.');
