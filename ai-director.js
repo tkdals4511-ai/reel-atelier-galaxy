@@ -372,6 +372,13 @@
       await step('인물·행동·사물 인식 · 이미지 설명 AI',lastPlan.tasks.vision&&state.scenes.some(s=>!s.refVision),
         runVisionAnalysis,()=>state.scenes.some(s=>!!s.refVision));
       lastPlan=router?.afterFirstPass(lastPlan,state.scenes)||lastPlan;
+      if(window.REEL_ATELIER_FAST_MODE){
+        // Only the reference's actual words and first-frame semantic evidence
+        // are needed to brief the generative scene pipeline. The heavyweight
+        // optional second-frame/LLM passes don't change the output structure.
+        lastPlan.tasks.secondFrame=false;
+        lastPlan.tasks.language=false;
+      }
       await step('장면 후반 내용 추가 확인',lastPlan.tasks.secondFrame,
         reviewLaterFrames,()=>state.scenes.some(s=>(s.refVision||'').includes('후반 장면:')||(s.refOCR||'').includes(' / ')));
       await step('영상 대사 인식 · Whisper',lastPlan.tasks.speech&&!state.transcript,
