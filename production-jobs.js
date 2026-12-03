@@ -129,7 +129,7 @@
   }catch(e){throw Error('휴대폰 저장 공간이 부족합니다. 보관함에서 오래된 영상을 정리하세요.');}
   latestVideo=fresh;
   active.progress=100;active.stage='save';active.status='done';active.message='영상 보관이 완료됐습니다.';
-  persist();updateUI();visibleArchive();await notifyDone(active.title);
+  persist();updateUI();visibleArchive();document.dispatchEvent(new Event('reel-atelier-export-archived'));await notifyDone(active.title);
  }
  async function captureDownload(){
   if(archiving||!active||active.status!=='working')return;
